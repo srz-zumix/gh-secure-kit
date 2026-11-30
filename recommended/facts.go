@@ -239,12 +239,15 @@ func anyFileExists(ctx context.Context, g *gh.GitHubClient, repo repository.Repo
 // Authentication and permission errors abort collection; other individual failures
 // leave the related facts unknown.
 func CollectRepositoryFacts(ctx context.Context, g *gh.GitHubClient, repo repository.Repository, rules []Rule) (*RepositoryFacts, error) {
-	repoInfo, err := gh.GetRepository(ctx, g, repo)
+	repoInfo, analysis, err := getRepositoryWithSecurityAnalysis(ctx, g, repo)
 	if err != nil {
 		return nil, err
 	}
 
 	f := &RepositoryFacts{Repo: repoInfo}
+	if needsRepositorySecurityAnalysis(rules) {
+		f.securityAnalysis = analysis
+	}
 
 	if protection, err := gh.GetBranchProtection(ctx, g, repo, repoInfo.GetDefaultBranch()); err == nil {
 		f.Protection = protection
@@ -316,13 +319,6 @@ func CollectRepositoryFacts(ctx context.Context, g *gh.GitHubClient, repo reposi
 		codeSecurityDisabled = true
 	} else if isAccessDenied(err) {
 		return nil, err
-	}
-	if needsRepositorySecurityAnalysis(rules) {
-		if analysis, err := getRepositorySecurityAnalysis(ctx, g, repo); err == nil {
-			f.securityAnalysis = analysis
-		} else if fatalSecuritySettingsError(err) {
-			return nil, err
-		}
 	}
 	if selectedRule(rules, "GSK154", "GSK155") && !codeSecurityDisabled {
 		if settings, err := getAIScanSettings(ctx, g, repo, ScopeRepository); err == nil {
@@ -557,19 +553,15 @@ func CollectOrganizationFacts(ctx context.Context, g *gh.GitHubClient, repo repo
 			}
 		}
 	}
-	if configs, err := gh.ListDefaultCodeSecurityConfigurations(ctx, g, repo); err == nil {
+	if configs, rawConfigs, err := getSecurityDefaults(ctx, g, repo); err == nil {
 		f.DefaultSecurityConfigs = configs
 		f.DefaultSecurityConfigsKnown = true
+		if needsOrganizationSecurityDefaults(rules) {
+			f.securityDefaults = rawConfigs
+			f.securityDefaultsKnown = rawConfigs != nil
+		}
 	} else if isAccessDenied(err) {
 		return nil, err
-	}
-	if needsOrganizationSecurityDefaults(rules) {
-		if configs, err := getSecurityDefaults(ctx, g, repo); err == nil {
-			f.securityDefaults = configs
-			f.securityDefaultsKnown = configs != nil
-		} else if fatalSecuritySettingsError(err) {
-			return nil, err
-		}
 	}
 	if selectedRule(rules, "GSK549", "GSK550") {
 		if settings, err := getAIScanSettings(ctx, g, repo, ScopeOrganization); err == nil {

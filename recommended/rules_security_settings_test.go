@@ -379,7 +379,7 @@ func TestRepositorySecurityCollectionIsSelective(t *testing.T) {
 		want      Status
 	}{
 		{"GSK101", 1, 0, StatusFail},
-		{"GSK148", 2, 0, StatusFail},
+		{"GSK148", 1, 0, StatusFail},
 		{"GSK154", 1, 1, StatusPass},
 		{"GSK155", 1, 1, StatusSkip},
 	} {
@@ -452,7 +452,6 @@ func TestAdditionalSecuritySettingCollectionErrors(t *testing.T) {
 	for _, scope := range []struct {
 		name, id, path string
 	}{
-		{"repository analysis", "GSK148", "/repos/fixture-org/fixture-repo"},
 		{"organization AI Scan", "GSK549", "/orgs/fixture-org/code-scanning/ai-scan"},
 	} {
 		for _, test := range []struct {
@@ -468,13 +467,9 @@ func TestAdditionalSecuritySettingCollectionErrors(t *testing.T) {
 			{http.StatusOK, `null`, false},
 		} {
 			t.Run(fmt.Sprintf("%s/%d/%s", scope.name, test.status, test.body), func(t *testing.T) {
-				rootCalls := 0
 				client := newRulesetTestClient(t, roundTripFunc(func(request *http.Request) (*http.Response, error) {
 					if request.URL.Path == "/repos/fixture-org/fixture-repo" {
-						rootCalls++
-						if rootCalls == 1 {
-							return rulesetResponse(request, 200, `{"default_branch":"main","private":true}`), nil
-						}
+						return rulesetResponse(request, 200, `{"default_branch":"main","private":true}`), nil
 					}
 					if request.URL.Path == scope.path {
 						return rulesetResponse(request, test.status, test.body), nil
@@ -570,9 +565,6 @@ func TestOrganizationSecurityCollectionUsesOneSnapshot(t *testing.T) {
 			return rulesetResponse(request, 200, `{"login":"fixture-org"}`), nil
 		case "/orgs/fixture-org/code-security/configurations/defaults":
 			defaultCalls++
-			if defaultCalls == 1 {
-				return rulesetResponse(request, 200, `[{"default_for_new_repos":"public","configuration":{"name":"fixture-old","dependabot_alerts":"enabled","dependabot_reachability":"enabled"}}]`), nil
-			}
 			return rulesetResponse(request, 200, `[{"default_for_new_repos":"private_and_internal","configuration":{"name":"fixture-new","dependabot_alerts":"enabled","dependabot_reachability":"disabled"}},{"default_for_new_repos":"public","configuration":{"name":"fixture-unknown","dependabot_alerts":"enabled","dependabot_reachability":"not_set"}}]`), nil
 		default:
 			return rulesetResponse(request, 404, `{"message":"Not Found"}`), nil
@@ -588,7 +580,7 @@ func TestOrganizationSecurityCollectionUsesOneSnapshot(t *testing.T) {
 		t.Fatalf("got %d results, want one", len(results))
 	}
 	got := results[0]
-	if defaultCalls != 2 || got.Status != StatusFail || !got.TargetsIncomplete || !reflect.DeepEqual(got.Targets, []string{"fixture-new"}) {
+	if defaultCalls != 1 || got.Status != StatusFail || !got.TargetsIncomplete || !reflect.DeepEqual(got.Targets, []string{"fixture-new"}) {
 		t.Errorf("calls=%d, outcome=%+v; want the new snapshot's failing configuration", defaultCalls, got)
 	}
 	base := &Config{Ignore: []IgnoreEntry{{ID: "GSK532", Targets: []string{"fixture-unknown"}}}}
@@ -605,7 +597,7 @@ func TestOrganizationSecurityCollectionIsSelective(t *testing.T) {
 		aiCalls      int
 	}{
 		{"GSK501", 1, 0},
-		{"GSK527", 2, 0},
+		{"GSK527", 1, 0},
 		{"GSK549", 1, 1},
 		{"GSK550", 1, 1},
 	} {
@@ -657,16 +649,11 @@ func TestOrganizationSecurityDefaultsCollectionErrors(t *testing.T) {
 		{http.StatusOK, `{"unexpected":"object"}`, false},
 	} {
 		t.Run(fmt.Sprintf("%d/%s", test.status, test.body), func(t *testing.T) {
-			defaultCalls := 0
 			client := newRulesetTestClient(t, roundTripFunc(func(request *http.Request) (*http.Response, error) {
 				switch request.URL.Path {
 				case "/orgs/fixture-org":
 					return rulesetResponse(request, 200, `{"login":"fixture-org"}`), nil
 				case "/orgs/fixture-org/code-security/configurations/defaults":
-					defaultCalls++
-					if defaultCalls == 1 {
-						return rulesetResponse(request, 200, `[]`), nil
-					}
 					return rulesetResponse(request, test.status, test.body), nil
 				default:
 					return rulesetResponse(request, 404, `{"message":"Not Found"}`), nil

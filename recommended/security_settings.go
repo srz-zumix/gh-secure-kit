@@ -9,6 +9,7 @@ import (
 	"net/url"
 
 	"github.com/cli/go-gh/v2/pkg/repository"
+	"github.com/google/go-github/v93/github"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 )
 
@@ -29,24 +30,45 @@ func getSecuritySettings(ctx context.Context, g *gh.GitHubClient, path string, r
 	return nil
 }
 
-func getRepositorySecurityAnalysis(ctx context.Context, g *gh.GitHubClient, repo repository.Repository) (map[string]json.RawMessage, error) {
+// getRepositoryWithSecurityAnalysis fetches the repository once and returns
+// both the typed metadata and the raw security_and_analysis object, so the
+// Advanced Security checks do not need a second request.
+func getRepositoryWithSecurityAnalysis(ctx context.Context, g *gh.GitHubClient, repo repository.Repository) (*github.Repository, map[string]json.RawMessage, error) {
+	var raw json.RawMessage
+	path := fmt.Sprintf("repos/%s/%s", url.PathEscape(repo.Owner), url.PathEscape(repo.Name))
+	if err := getSecuritySettings(ctx, g, path, &raw); err != nil {
+		return nil, nil, err
+	}
+	var repoInfo github.Repository
+	if err := json.Unmarshal(raw, &repoInfo); err != nil {
+		return nil, nil, fmt.Errorf("decode repository: %w", err)
+	}
 	var response struct {
 		SecurityAndAnalysis map[string]json.RawMessage `json:"security_and_analysis"`
 	}
-	path := fmt.Sprintf("repos/%s/%s", url.PathEscape(repo.Owner), url.PathEscape(repo.Name))
-	if err := getSecuritySettings(ctx, g, path, &response); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return nil, nil, fmt.Errorf("decode repository security_and_analysis: %w", err)
 	}
-	return response.SecurityAndAnalysis, nil
+	return &repoInfo, response.SecurityAndAnalysis, nil
 }
 
-func getSecurityDefaults(ctx context.Context, g *gh.GitHubClient, repo repository.Repository) ([]securityDefaultConfiguration, error) {
-	var defaults []securityDefaultConfiguration
+// getSecurityDefaults fetches the organization default code security
+// configurations once and returns both the typed and raw representations.
+func getSecurityDefaults(ctx context.Context, g *gh.GitHubClient, repo repository.Repository) ([]*github.CodeSecurityConfigurationWithDefaultForNewRepos, []securityDefaultConfiguration, error) {
+	var raw json.RawMessage
 	path := fmt.Sprintf("orgs/%s/code-security/configurations/defaults", url.PathEscape(repo.Owner))
-	if err := getSecuritySettings(ctx, g, path, &defaults); err != nil {
-		return nil, err
+	if err := getSecuritySettings(ctx, g, path, &raw); err != nil {
+		return nil, nil, err
 	}
-	return defaults, nil
+	var typed []*github.CodeSecurityConfigurationWithDefaultForNewRepos
+	if err := json.Unmarshal(raw, &typed); err != nil {
+		return nil, nil, fmt.Errorf("decode default code security configurations: %w", err)
+	}
+	var defaults []securityDefaultConfiguration
+	if err := json.Unmarshal(raw, &defaults); err != nil {
+		return nil, nil, fmt.Errorf("decode default code security configurations: %w", err)
+	}
+	return typed, defaults, nil
 }
 
 func getAIScanSettings(ctx context.Context, g *gh.GitHubClient, repo repository.Repository, scope Scope) (map[string]json.RawMessage, error) {
