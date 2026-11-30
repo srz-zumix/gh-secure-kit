@@ -56,9 +56,10 @@ const (
 
 // HookStatus reports the state of a single git hook.
 type HookStatus struct {
-	Name  string    `json:"name"`
-	Path  string    `json:"path"`
-	State HookState `json:"state"`
+	Name        string    `json:"name"`
+	Path        string    `json:"path"`
+	State       HookState `json:"state"`
+	ConfigState HookState `json:"config_state"`
 }
 
 // InstallHookOptions controls how an existing, unmanaged hook file is handled.
