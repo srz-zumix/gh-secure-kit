@@ -12,6 +12,7 @@ func NewHookCmd() *cobra.Command {
 		Short: "Manage the git hooks that run local secret scanning",
 		Long:  "Install, remove and inspect the pre-commit and pre-push git hooks that run 'secret-scanning local check', so that commits and pushes are aborted when a secret is detected.",
 	}
+	cmd.AddCommand(hookcmd.NewDedupeCmd())
 	cmd.AddCommand(hookcmd.NewInstallCmd())
 	cmd.AddCommand(hookcmd.NewStatusCmd())
 	cmd.AddCommand(hookcmd.NewUninstallCmd())

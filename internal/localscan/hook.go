@@ -60,6 +60,8 @@ type HookStatus struct {
 	Path        string    `json:"path"`
 	State       HookState `json:"state"`
 	ConfigState HookState `json:"config_state"`
+	// GlobalConfigState reports the registration in the user's global Git config.
+	GlobalConfigState HookState `json:"global_config_state"`
 }
 
 // InstallHookOptions controls how an existing, unmanaged hook file is handled.
