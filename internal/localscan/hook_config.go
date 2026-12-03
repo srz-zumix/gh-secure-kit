@@ -211,7 +211,7 @@ func requireConfigHooks(path string, scope ConfigScope) error {
 			if err != nil {
 				return fmt.Errorf("failed to create a temporary directory to probe Git: %w", err)
 			}
-			defer os.RemoveAll(tmp)
+			defer func() { _ = os.RemoveAll(tmp) }()
 			if _, err := hookGit(tmp, "init", "--quiet"); err != nil {
 				return fmt.Errorf("failed to create a temporary repository to probe Git: %w", err)
 			}
@@ -397,10 +397,71 @@ func DedupeHooks(path string, names []string) ([]DedupeAction, error) {
 		if state != HookStateInstalled && state != HookStateMerged {
 			continue
 		}
+		if !repositoryOwnsHooksDir(path, dir) {
+			logger.Warn("keeping the hook file because the hooks directory may be shared with other repositories (core.hooksPath)", "hook", name, "file", file)
+			continue
+		}
+		same, err := sameScanCommand(path, name, file)
+		if err != nil {
+			return actions, err
+		}
+		if !same {
+			logger.Warn("keeping the hook file because its scan options differ from the config registration", "hook", name, "file", file)
+			continue
+		}
 		if _, err := UninstallHook(dir, name, false); err != nil {
 			return actions, err
 		}
 		actions = append(actions, DedupeAction{Hook: name, Target: file, Reason: "the config registration already runs the scan"})
 	}
 	return actions, nil
+}
+
+// repositoryOwnsHooksDir reports whether dir is the repository's own hooks directory,
+// as opposed to a core.hooksPath directory that other repositories may share.
+func repositoryOwnsHooksDir(path, dir string) bool {
+	out, err := hookGit(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return false
+	}
+	own, err1 := filepath.EvalSymlinks(filepath.Join(strings.TrimSuffix(string(out), "\n"), "hooks"))
+	target, err2 := filepath.EvalSymlinks(dir)
+	return err1 == nil && err2 == nil && own == target
+}
+
+// scanCommandLines extracts the normalized scan command lines from a hook script.
+func scanCommandLines(script string) []string {
+	var lines []string
+	for _, line := range strings.Split(script, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.Contains(line, "secret-scanning local check") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "exec ")
+		line = strings.TrimSuffix(line, " || exit 1")
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// sameScanCommand reports whether the hook file runs the scan with the same options
+// as the effective config registration for the event.
+func sameScanCommand(path, name, file string) (bool, error) {
+	h, err := readConfigHook(path, name, "")
+	if err != nil || len(h.commands) == 0 {
+		return false, err
+	}
+	words, err := shellquote.Split(h.commands[len(h.commands)-1])
+	if err != nil || len(words) != 4 {
+		return false, nil
+	}
+	content, _, err := readHookFile(file)
+	if err != nil {
+		return false, err
+	}
+	if start, end, found, err := findMergeBlock(content); err == nil && found {
+		content = content[start:end]
+	}
+	fileLines, configLines := scanCommandLines(content), scanCommandLines(words[2])
+	return len(fileLines) > 0 && slices.Equal(fileLines, configLines), nil
 }
