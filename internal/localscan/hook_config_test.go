@@ -304,3 +304,20 @@ func TestGlobalConfigHooksAndDedupe(t *testing.T) {
 		t.Fatalf("local registration after global uninstall = %+v, %v", h, err)
 	}
 }
+
+func TestScanCommandLinesMatchMergedBlock(t *testing.T) {
+	for _, name := range HookNames {
+		script, err := hookScriptWithFlags(name, " --log-level debug")
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, err := mergeBlock(name, " --log-level debug")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, want := scanCommandLines(block), scanCommandLines(script)
+		if len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("%s: merged block scan lines = %q, want %q", name, got, want)
+		}
+	}
+}

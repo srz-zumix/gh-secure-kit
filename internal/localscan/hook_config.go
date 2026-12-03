@@ -439,6 +439,8 @@ func scanCommandLines(script string) []string {
 		}
 		line = strings.TrimPrefix(line, "exec ")
 		line = strings.TrimSuffix(line, " || exit 1")
+		// Merged blocks prefix their shell variables to avoid clobbering the original hook.
+		line = strings.ReplaceAll(line, "$__ghsk_", "$")
 		lines = append(lines, line)
 	}
 	return lines
