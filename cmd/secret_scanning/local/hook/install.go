@@ -15,6 +15,8 @@ import (
 func NewInstallCmd() *cobra.Command {
 	var (
 		path       string
+		config     bool
+		global     bool
 		force      bool
 		backup     bool
 		merge      bool
@@ -30,6 +32,10 @@ func NewInstallCmd() *cobra.Command {
 		Long: `Install git hooks that run 'secret-scanning local check' before a commit or a push.
 Only the pre-push hook is installed when no hook name is given, which is enough to stop a secret from reaching the remote.
 The pre-commit hook scans staged changes and the pre-push hook scans unpushed commits, aborting the operation when a secret is found.
+By default, hooks are registered in the target repository's local Git config (hook.<name>.event and hook.<name>.command) when Git 2.54 or later is available, and hook files are installed otherwise.
+Use --config to require config-based hooks, or --config=false to always install hook files. --force, --backup and --merge install hook files.
+Use --global to register config-based hooks in the user's global Git config so that every repository runs the scan.
+Run 'hook dedupe' to remove hook files and registrations that would make the scan run twice.
 Use --hook-log-level to set the log level the installed hook runs the scan with.
 Use --hook-verify to enable token validity checks in the installed hook; supported tokens are sent to their providers' official APIs. This is disabled by default and adds network latency.
 Use --hook-verify-host HOST with --hook-verify to check GitHub tokens on both github.com and a specific GHES hostname.
@@ -50,17 +56,31 @@ Re-running install on a hook with a merged block updates only that block.`,
 			if err != nil {
 				return err
 			}
+			opts := localscan.InstallHookOptions{Force: force, Backup: backup, Merge: merge, LogLevel: logLevel, Verify: verify, VerifyHost: verifyHost, Exclude: exclude}
+			targets, err := localscan.ResolveInstallTargets(path, localscan.InstallModeFlags{
+				ConfigSet: cmd.Flags().Changed("config"),
+				Config:    config,
+				Global:    global,
+				FileOnly:  force || backup || merge,
+			})
+			if err != nil {
+				return err
+			}
+			if targets.Config {
+				return localscan.InstallConfigHooks(path, targets.Scope, names, opts)
+			}
 			dir, err := localscan.HooksDir(path)
 			if err != nil {
 				return fmt.Errorf("failed to resolve the git hooks directory: %w", err)
 			}
 			// An empty log level keeps the --log-level flag out of the generated hook.
 			for _, name := range names {
-				hookPath, err := localscan.InstallHook(dir, name, localscan.InstallHookOptions{Force: force, Backup: backup, Merge: merge, LogLevel: logLevel, Verify: verify, VerifyHost: verifyHost, Exclude: exclude})
+				hookPath, err := localscan.InstallHook(dir, name, opts)
 				if err != nil {
 					return fmt.Errorf("failed to install the %s hook: %w", name, err)
 				}
 				logger.Info("installed git hook", "hook", name, "path", hookPath)
+				localscan.WarnIfConfigHookInstalled(path, name)
 			}
 			return nil
 		},
@@ -68,6 +88,8 @@ Re-running install on a hook with a merged block updates only that block.`,
 
 	f := cmd.Flags()
 	f.StringVar(&path, "path", ".", "The repository path to install the hooks into")
+	f.BoolVar(&config, "config", false, "Register hooks in Git config instead of installing files (Git 2.54+; default: true when Git supports it and no file-only flag is given)")
+	f.BoolVar(&global, "global", false, "Register config-based hooks in the user's global Git config (Git 2.54+)")
 	f.BoolVar(&force, "force", false, "Overwrite an existing hook that is not managed by gh-secure-kit")
 	f.BoolVar(&backup, "backup", false, "Move an existing hook aside to <hook>.gh-secure-kit.bak before installing")
 	f.BoolVar(&merge, "merge", false, "Insert the scan into an existing POSIX shell hook that is not managed by gh-secure-kit instead of replacing it")
