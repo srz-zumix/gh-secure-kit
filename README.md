@@ -2665,7 +2665,7 @@ field otherwise.
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
-| `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: always exit 0 |
+| `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: rule failures do not affect exit status |
 | `--fixable-only` | | `false` | Only show rules that can be fixed with `recommended apply` |
 | `--format` | | | Output format: {json} |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
