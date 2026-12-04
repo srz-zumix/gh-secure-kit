@@ -2094,9 +2094,10 @@ gh secure-kit secret-scanning local hook dedupe [pre-commit|pre-push]... [flags]
 Remove duplicate installations so that each git hook event runs the scan only
 once. Every supported hook is checked when no hook name is given. A managed
 repository-local Git config registration identical to the global one is
-removed. While Git runs a managed Git config registration (local or global)
-for the event, a managed hook file is removed, and a block merged with `hook install --merge`
-is removed while keeping the rest of the hook. Unmanaged hook files and
+removed. A managed hook file or `hook install --merge` block is removed only when
+its scan commands match an active managed config registration for that event
+and its directory resolves to the common Git directory's `hooks` subdirectory;
+other hook content is kept. Unmanaged hook files and
 registrations are never changed, and a local registration that differs from
 the global one (for example, with other `--hook-*` options) is kept because it
 overrides the global one. Hook files are kept when Git cannot run config-based
