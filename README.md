@@ -1581,11 +1581,10 @@ period. A `Retry-After` longer than one minute is not waited for. Each retry is
 reported on stderr, can be interrupted with Ctrl-C, and is not counted against
 `--max-jobs-per-hour`.
 
-Other errors for an individual workflow, run, job, or location lookup, and
-transient failures that persist after retrying, do not stop the scan: the
-affected target is skipped, counted in the coverage line as a failed job, run
-(job listing), or workflow (run listing), and the scan continues with the
-remaining targets. All such errors are printed together
+After retries, other per-target errors skip the affected operation and scanning
+continues. Coverage counts failed job scans, job listings, and run listings as
+failed jobs, runs, and workflows; post-scan location lookup errors do not change
+those counts. All such errors are printed together
 at the end, after the findings and the coverage line. Authentication,
 permission, and rate-limit failures (HTTP 401, 403, 429, or a GitHub rate-limit
 response) stop the scan immediately, as do 10 consecutive errors, which usually
