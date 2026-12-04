@@ -2994,7 +2994,7 @@ gh secure-kit recommended apply --repo octo-org/octo-repo
 gh secure-kit recommended apply --owner octo-org
 
 # Apply the fix for a single rule only
-gh secure-kit recommended apply --rule GSK503
+gh secure-kit recommended apply --owner octo-org --rule GSK503
 
 # Show what would be applied, without changing anything
 gh secure-kit recommended apply --dryrun
