@@ -49,7 +49,6 @@
     * actions/: GitHub Actions関連のユーティリティ
     * cmdflags/: コマンドラインフラグの共通処理
     * gh/: GitHub APIラッパー・ビジネスロジック層。API呼び出しはgh/client/配下で行い、gh/直下はラッパー・ユーティリティ関数のみ
-      * gh/配下のラッパー関数は必ずctx context.Context, g *GitHubClientを先頭引数に取り、repository.Repository型等を利用する
     * gh/client/: go-github等の外部APIクライアント呼び出し専用。APIレスポンスの整形やエラーラップは行わない
     * logger/: ロギング関連
     * parser/: 入力値のパース・バリデーション等
