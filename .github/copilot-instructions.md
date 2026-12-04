@@ -81,8 +81,7 @@
   * コマンドの登録は親コマンドの .go ファイルで行います
   * 関数名は New<コマンド名>Cmd としてください。例えば list コマンドであれば NewListCmd 、add コマンドであれば NewAddCmd となります
 * owner もしくは repo オプションはオプショナルです。文字列が空の場合の処理は不要です
-* cmd package のテストは書きません。オプションの検証はライブラリ側で担保されているものとして扱います
-  * フラグ値の妥当性判定や API 呼び出し前の事前検証など、ライブラリが担保しない判断は RunE に置かず pkg/ もしくは internal/ の関数に切り出してください
+* フラグ値の妥当性判定や API 呼び出し前の事前検証など、ライブラリが担保しない判断は RunE に置かず pkg/ もしくは internal/ の関数に切り出してください
 * サブディレクトリ構成例:
   * cmd/actions/lint.go, cmd/actions/workflow.go など
   * cmd/deps/actions/list.go, cmd/deps/actions/graph.go などの多階層構成も可
