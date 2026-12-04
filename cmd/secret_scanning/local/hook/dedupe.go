@@ -18,7 +18,10 @@ func NewDedupeCmd() *cobra.Command {
 		Long: `Remove duplicate installations so that each git hook event runs the scan only once.
 Every supported hook is checked when no hook name is given.
 A managed repository-local Git config registration identical to the global one is removed.
-While Git runs a managed Git config registration (local or global) for the event, a managed hook file is removed, and a block merged with 'hook install --merge' is removed while keeping the rest of the hook.
+A managed hook file or 'hook install --merge' block is removed only when
+its scan commands match an active managed config registration for that event
+and its directory resolves to the common Git directory's 'hooks' subdirectory;
+other hook content is kept.
 Hook files are kept when Git cannot run config-based hooks or the registration is disabled.
 Unmanaged hook files and registrations are never changed.`,
 		ValidArgs: localscan.HookNames,

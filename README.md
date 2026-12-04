@@ -1581,11 +1581,10 @@ period. A `Retry-After` longer than one minute is not waited for. Each retry is
 reported on stderr, can be interrupted with Ctrl-C, and is not counted against
 `--max-jobs-per-hour`.
 
-Other errors for an individual workflow, run, job, or location lookup, and
-transient failures that persist after retrying, do not stop the scan: the
-affected target is skipped, counted in the coverage line as a failed job, run
-(job listing), or workflow (run listing), and the scan continues with the
-remaining targets. All such errors are printed together
+After retries, other per-target errors skip the affected operation and scanning
+continues. Coverage counts failed job scans, job listings, and run listings as
+failed jobs, runs, and workflows; post-scan location lookup errors do not change
+those counts. All such errors are printed together
 at the end, after the findings and the coverage line. Authentication,
 permission, and rate-limit failures (HTTP 401, 403, 429, or a GitHub rate-limit
 response) stop the scan immediately, as do 10 consecutive errors, which usually
@@ -2095,9 +2094,10 @@ gh secure-kit secret-scanning local hook dedupe [pre-commit|pre-push]... [flags]
 Remove duplicate installations so that each git hook event runs the scan only
 once. Every supported hook is checked when no hook name is given. A managed
 repository-local Git config registration identical to the global one is
-removed. While Git runs a managed Git config registration (local or global)
-for the event, a managed hook file is removed, and a block merged with `hook install --merge`
-is removed while keeping the rest of the hook. Unmanaged hook files and
+removed. A managed hook file or `hook install --merge` block is removed only when
+its scan commands match an active managed config registration for that event
+and its directory resolves to the common Git directory's `hooks` subdirectory;
+other hook content is kept. Unmanaged hook files and
 registrations are never changed, and a local registration that differs from
 the global one (for example, with other `--hook-*` options) is kept because it
 overrides the global one. Hook files are kept when Git cannot run config-based
@@ -2665,7 +2665,7 @@ field otherwise.
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
-| `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: always exit 0 |
+| `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: rule failures do not affect exit status |
 | `--fixable-only` | | `false` | Only show rules that can be fixed with `recommended apply` |
 | `--format` | | | Output format: {json} |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
