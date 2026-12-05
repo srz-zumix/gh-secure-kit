@@ -57,7 +57,7 @@ The target branch must already exist. If omitted, the default branch is used.`,
 				return fmt.Errorf("failed to commit autofix for code scanning alert #%d: %w", alertNumber, err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAutofixCommit(commit)
 		},
 	}

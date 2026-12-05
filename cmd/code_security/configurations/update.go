@@ -48,7 +48,7 @@ func NewUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeSecurityConfiguration(c)
 		},
 	}

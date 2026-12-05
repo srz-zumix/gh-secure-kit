@@ -66,7 +66,7 @@ Use --owner to list alerts across all repositories in an organization.
 			if owner != "" {
 				headers = []string{"Repository", "Number", "State", "Severity", "Rule", "Tool", "Description"}
 			}
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAlerts(alerts, headers)
 		},
 	}

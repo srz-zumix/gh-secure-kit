@@ -52,7 +52,7 @@ func NewInstancesCmd() *cobra.Command {
 				return fmt.Errorf("failed to list code scanning alert instances: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAlertInstances(instances)
 		},
 	}

@@ -48,7 +48,7 @@ func NewAutofixGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get autofix for code scanning alert #%d: %w", alertNumber, err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAutofix(autofix)
 		},
 	}

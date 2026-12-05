@@ -42,7 +42,7 @@ func NewGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get code quality setup: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeQualitySetup(setup)
 		},
 	}

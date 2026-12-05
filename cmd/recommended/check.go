@@ -7,8 +7,10 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	catalog "github.com/srz-zumix/gh-secure-kit/recommended"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
+	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
 // NewCheckCmd returns the recommended check command
@@ -22,7 +24,7 @@ func NewCheckCmd() *cobra.Command {
 	var configFile string
 	var fixableOnly bool
 	var exitCode bool
-	var exporter cmdutil.Exporter
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "check",
@@ -96,7 +98,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 				displayed = filtered
 			}
 
-			if err := catalog.RenderResults(exporter, displayed); err != nil {
+			if err := catalog.RenderResults(renderOptions, displayed); err != nil {
 				return fmt.Errorf("failed to render results: %w", err)
 			}
 
@@ -123,7 +125,11 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 	f.StringVar(&configFile, "config", "", "Path to a recommended configuration file (default: auto-discover .gh-secure-kit-recommended.yml in the current directory)")
 	f.BoolVar(&fixableOnly, "fixable-only", false, "Only show rules that can be fixed with 'recommended apply'")
 	f.BoolVar(&exitCode, "exit-code", false, "Exit with status 1 if any rule fails; default: always exit 0")
-	cmdutil.AddFormatFlags(cmd, &exporter)
+	if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
+		cmd.PreRunE = func(*cobra.Command, []string) error {
+			return fmt.Errorf("failed to configure output format: %w", err)
+		}
+	}
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

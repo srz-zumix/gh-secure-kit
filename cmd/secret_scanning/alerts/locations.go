@@ -48,7 +48,7 @@ func NewLocationsCmd() *cobra.Command {
 				return fmt.Errorf("failed to list locations for secret scanning alert: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSecretScanningAlertLocations(locations)
 		},
 	}

@@ -41,7 +41,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to list secret scanning pattern configurations: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSecretScanningPatternConfigs(configs)
 		},
 	}

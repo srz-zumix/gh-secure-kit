@@ -67,7 +67,7 @@ must be specified to select the target repositories.`,
 				return fmt.Errorf("failed to create CodeQL variant analysis: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeQLVariantAnalysis(analysis)
 		},
 	}

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
@@ -12,17 +11,12 @@ import (
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-type GraphOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewGraphCmd returns the deps actions graph command
 func NewGraphCmd() *cobra.Command {
 	var repo string
 	var recursive bool
 	var output string
-	var format string
-	opts := &GraphOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "graph",
@@ -54,12 +48,12 @@ func NewGraphCmd() *cobra.Command {
 				defer func() {
 					err = file.Close()
 				}()
-				renderer = render.NewFileRenderer(file, opts.Exporter)
+				renderer = render.NewFileRenderer(file, renderOptions.Exporter)
 			} else {
-				renderer = render.NewRenderer(opts.Exporter)
+				renderer = render.NewRenderer(renderOptions)
 			}
 
-			return renderer.RenderGraphEdge(format, edges)
+			return renderer.RenderGraphEdge(renderOptions.Format, edges)
 		},
 	}
 	f := cmd.Flags()
@@ -68,7 +62,7 @@ func NewGraphCmd() *cobra.Command {
 	f.StringVarP(&output, "output", "o", "", "Output file path (default: stdout)")
 
 	// Supported formats are the same as 'list' command, but with additional graph formats that visualize workflow and action relationships
-	if err := cmdflags.AddFormatFlags(cmd, &opts.Exporter, &format, "mermaid", []string{"dot", "drawio", "mermaid", "markdown"}); err != nil {
+	if err := cmdflags.AddFormatFlags(cmd, &renderOptions, "mermaid", []string{"dot", "drawio", "mermaid", "markdown"}); err != nil {
 		cmd.PreRunE = func(*cobra.Command, []string) error {
 			return fmt.Errorf("failed to configure output format: %w", err)
 		}

@@ -53,7 +53,7 @@ Use --cve-id to filter by CVE identifier.`,
 				return fmt.Errorf("failed to list global security advisories: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderGlobalSecurityAdvisories(advisories)
 		},
 	}

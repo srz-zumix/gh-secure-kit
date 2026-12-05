@@ -61,7 +61,7 @@ Use --severity to change the advisory severity (critical, high, medium, low).`,
 				return fmt.Errorf("failed to update repository security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderRepositorySecurityAdvisory(advisory)
 		},
 	}

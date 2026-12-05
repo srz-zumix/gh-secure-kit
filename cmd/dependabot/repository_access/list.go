@@ -42,7 +42,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to list Dependabot repository access: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderDependabotRepositoryAccess(access)
 		},
 	}

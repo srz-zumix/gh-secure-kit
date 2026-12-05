@@ -46,7 +46,7 @@ func NewFetchReportCmd() *cobra.Command {
 				return fmt.Errorf("failed to fetch SBOM report: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSBOMReport(result)
 		},
 	}

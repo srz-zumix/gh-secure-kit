@@ -55,7 +55,7 @@ Use --owner to list advisories across all repositories in an organization.
 				return fmt.Errorf("failed to list repository security advisories: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderRepositorySecurityAdvisories(advisories)
 		},
 	}

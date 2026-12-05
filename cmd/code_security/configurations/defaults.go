@@ -42,7 +42,7 @@ func NewDefaultsCmd() *cobra.Command {
 				return fmt.Errorf("failed to list default code security configurations: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderDefaultCodeSecurityConfigurations(defaults)
 		},
 	}

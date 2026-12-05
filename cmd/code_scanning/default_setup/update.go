@@ -54,7 +54,7 @@ func NewUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update code scanning default setup configuration: %w", err)
 			}
 			logger.Info("Updated code scanning default setup configuration", "repo", repository.Owner+"/"+repository.Name)
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderUpdateCodeScanningDefaultSetupConfigurationResponse(result)
 		},
 	}

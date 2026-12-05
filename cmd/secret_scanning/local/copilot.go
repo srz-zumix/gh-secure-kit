@@ -85,7 +85,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 			findings = localscan.ExcludeFindings(findings, exclude)
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if err := localscan.RenderCopilotFindings(renderer, findings); err != nil {
 				return fmt.Errorf("failed to render findings: %w", err)
 			}

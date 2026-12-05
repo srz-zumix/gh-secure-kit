@@ -38,7 +38,7 @@ func NewGetCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("failed to get code scanning default setup configuration: %w", err)
 			}
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningDefaultSetupConfiguration(config)
 		},
 	}

@@ -80,7 +80,7 @@ Exits with status 1 if any secret is found, 130 if interrupted without findings.
 			if scanErr != nil {
 				scanErr = fmt.Errorf("failed to scan Actions logs: %w", scanErr)
 			}
-			renderer := render.NewRenderer(exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: exporter})
 			renderErr := localscan.RenderActionsFindings(renderer, result.Findings)
 			if renderErr != nil {
 				renderErr = fmt.Errorf("failed to render Actions findings: %w", renderErr)

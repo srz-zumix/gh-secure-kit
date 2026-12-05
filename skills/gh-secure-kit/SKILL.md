@@ -2931,7 +2931,9 @@ Table output always includes a `Settings URL` column; the cell is filled only
 when a rule has a known GitHub settings page and is empty otherwise. Links use
 the target's GitHub host, including GitHub Enterprise Server. JSON output
 includes `settings_url` only for rules with a known settings page and omits the
-field otherwise.
+field otherwise. Use `--format markdown` to render results as a Markdown table
+with padded columns and alignment separators. Cell line breaks become `<br>`;
+HTML, backslashes, and pipes are escaped.
 
 ```sh
 # Check the current repository
@@ -2952,6 +2954,9 @@ gh secure-kit recommended check --ignore GSK105
 
 # Only show failing findings
 gh secure-kit recommended check --status fail
+
+# Output results as a Markdown table
+gh secure-kit recommended check --format markdown
 ```
 
 **Flags:**
@@ -2961,7 +2966,7 @@ gh secure-kit recommended check --status fail
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: always exit 0 |
 | `--fixable-only` | | `false` | Only show rules that can be fixed with `recommended apply` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Output format: {json\|markdown}; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (checks organization-scoped rules) |
@@ -2981,7 +2986,8 @@ gh secure-kit recommended apply --owner <org> [flags]
 Evaluate recommended GitHub security settings and apply the fix for every failing rule that supports automated remediation. Use `--repo` to fix a single repository, or `--owner` to fix an organization. `--repo` and `--owner` are mutually exclusive; if neither is given, the current repository is used. Output includes only fixes that were applied, fixes that would be applied with `--dryrun`, and failed fix attempts; run `recommended check` to see the full list of findings. Use `--dryrun` to report the fixes that would be applied, without changing anything. Branch-protection fixes create or update the repository-owned `gh-secure-kit/branch-protection` ruleset. GSK110 requires pull requests before merging; each additional selected rule adds only its own requirement. If only one repository member exists, the one-approval rule uses a separate review Ruleset with the owner exempted as a bypass actor. GSK116 remains manual because required check names cannot be inferred. Refuses to run when `--read-only` is set, unless `--dryrun` is also given.
 
 Results include the same settings links as `recommended check` in the
-`Settings URL` column and the optional JSON `settings_url` field.
+`Settings URL` column and the optional JSON `settings_url` field. Use
+`--format markdown` to render results as a Markdown table.
 
 ```sh
 # Apply all fixable recommendations to the current repository
@@ -2998,6 +3004,9 @@ gh secure-kit recommended apply --rule GSK503
 
 # Show what would be applied, without changing anything
 gh secure-kit recommended apply --dryrun
+
+# Output results as a Markdown table
+gh secure-kit recommended apply --dryrun --format markdown
 ```
 
 **Flags:**
@@ -3006,7 +3015,7 @@ gh secure-kit recommended apply --dryrun
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--dryrun` | `-n` | `false` | Report the fixes that would be applied, without changing anything |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Output format: {json\|markdown}; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (applies organization-scoped fixes) |
@@ -3081,7 +3090,10 @@ redirecting stdout to that same file would truncate it before it is read.
 gh secure-kit recommended list [flags]
 ```
 
-List the catalog of recommended GitHub security rules, with their severity, scope, category, and whether they can be automatically fixed.
+List the catalog of recommended GitHub security rules, with their severity,
+scope, category, and whether they can be automatically fixed.
+
+Use `--format markdown` to render the catalog as a Markdown table.
 
 ```sh
 # List all rules
@@ -3092,6 +3104,9 @@ gh secure-kit recommended list --scope organization
 
 # List only fixable rules at or above medium severity
 gh secure-kit recommended list --fixable-only --severity medium
+
+# Output the catalog as a Markdown table
+gh secure-kit recommended list --format markdown
 ```
 
 **Flags:**
@@ -3099,7 +3114,7 @@ gh secure-kit recommended list --fixable-only --severity medium
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--fixable-only` | | `false` | Only list rules that can be fixed with `recommended apply` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Output format: {json\|markdown}; default: table |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--scope` | | `""` | Only list rules for this scope {repository\|organization} |
 | `--severity` | | `""` | Only list rules at or above this severity {critical\|high\|medium\|low\|info} |

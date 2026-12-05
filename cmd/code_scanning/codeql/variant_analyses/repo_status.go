@@ -54,7 +54,7 @@ func NewRepoStatusCmd() *cobra.Command {
 				return fmt.Errorf("failed to get CodeQL variant analysis repository status: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeQLVariantAnalysisRepoStatus(status)
 		},
 	}

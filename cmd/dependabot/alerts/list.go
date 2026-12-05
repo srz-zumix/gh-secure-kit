@@ -64,7 +64,7 @@ Use --owner to list alerts across all repositories in an organization.
 			if owner != "" {
 				headers = []string{"Repository", "Number", "State", "Package", "Ecosystem", "Severity", "Summary"}
 			}
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderDependabotAlerts(alerts, headers)
 		},
 	}

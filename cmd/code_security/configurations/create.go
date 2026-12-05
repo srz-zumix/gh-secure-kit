@@ -43,7 +43,7 @@ func NewCreateCmd() *cobra.Command {
 				return fmt.Errorf("failed to create code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeSecurityConfiguration(c)
 		},
 	}

@@ -48,7 +48,7 @@ func NewGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get code scanning analysis: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAnalysis(analysis)
 		},
 	}

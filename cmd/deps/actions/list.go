@@ -42,7 +42,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to get actions dependencies recursively: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if nameOnly {
 				packages := gh.FlattenSBOMPackages(sboms)
 				return renderer.RenderNames(packages)

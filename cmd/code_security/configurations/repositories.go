@@ -48,7 +48,7 @@ func NewRepositoriesCmd() *cobra.Command {
 				return fmt.Errorf("failed to list repositories for code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeSecurityConfigurationRepositories(attachments)
 		},
 	}

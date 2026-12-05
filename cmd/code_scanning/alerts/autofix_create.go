@@ -50,7 +50,7 @@ Returns 200 OK if an autofix already exists, or 202 Accepted if a new one is bei
 				return fmt.Errorf("failed to create autofix for code scanning alert #%d: %w", alertNumber, err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAutofix(autofix)
 		},
 	}

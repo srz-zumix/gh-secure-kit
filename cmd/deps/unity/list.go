@@ -52,7 +52,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to resolve file packages: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if nameOnly {
 				return renderer.RenderNames(packages)
 			} else {

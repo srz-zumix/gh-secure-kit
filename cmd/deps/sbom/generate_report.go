@@ -40,7 +40,7 @@ func NewGenerateReportCmd() *cobra.Command {
 				return fmt.Errorf("failed to request SBOM report generation: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSBOMReportGeneration(result)
 		},
 	}

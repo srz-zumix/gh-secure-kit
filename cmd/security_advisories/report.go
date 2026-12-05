@@ -83,7 +83,7 @@ Use --start-private-fork to request creation of a temporary private fork.`,
 				return fmt.Errorf("failed to report repository security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderRepositorySecurityAdvisory(advisory)
 		},
 	}

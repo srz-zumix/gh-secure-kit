@@ -51,7 +51,7 @@ func NewListCmd() *cobra.Command {
 				sbom = gh.ExcludeSBOMPackages(sbom, excludeEcosystems)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if nameOnly {
 				return renderer.RenderNames(sbom.SBOM.Packages)
 			} else {

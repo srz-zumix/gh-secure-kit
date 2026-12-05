@@ -62,7 +62,7 @@ Use --owner to list alerts across all repositories in an organization.
 				return fmt.Errorf("failed to list secret scanning alerts: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSecretScanningAlerts(alerts)
 		},
 	}

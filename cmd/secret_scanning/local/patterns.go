@@ -41,7 +41,7 @@ func NewPatternsCmd() *cobra.Command {
 				}
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderPatterns(renderer, scanner.Patterns)
 		},
 	}

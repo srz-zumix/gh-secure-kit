@@ -65,7 +65,7 @@ func NewUploadCmd() *cobra.Command {
 				return fmt.Errorf("failed to upload SARIF data: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSARIFID(sarifID)
 		},
 	}

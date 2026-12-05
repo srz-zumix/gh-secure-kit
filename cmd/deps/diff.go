@@ -46,7 +46,7 @@ func NewDiffCmd() *cobra.Command {
 				return fmt.Errorf("failed to get dependency diff: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderDependencyChanges(changes, nil)
 		},
 	}

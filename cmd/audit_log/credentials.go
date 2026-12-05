@@ -60,7 +60,7 @@ dates (2006-01-02), or relative periods such as 7d, 2w, 24h (default: no limit).
 				return fmt.Errorf("failed to detect credential-related audit log entries: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return auditlog.RenderDetections(renderer, detections)
 		},
 	}

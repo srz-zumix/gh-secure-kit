@@ -44,7 +44,7 @@ func NewGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get SARIF upload info: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderSARIFUpload(upload)
 		},
 	}

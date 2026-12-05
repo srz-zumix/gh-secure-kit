@@ -48,7 +48,7 @@ func NewListCmd() *cobra.Command {
 				submodules = gh.FlattenRepositorySubmodules(submodules)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if nameOnly {
 				return renderer.RenderNames(submodules)
 			} else {

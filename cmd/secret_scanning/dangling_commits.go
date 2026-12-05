@@ -108,7 +108,7 @@ Exits with status 1 if any secret is found.`,
 				return fmt.Errorf("failed to scan dangling commits: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			if err := localscan.RenderFindings(renderer, findings); err != nil {
 				return fmt.Errorf("failed to render findings: %w", err)
 			}

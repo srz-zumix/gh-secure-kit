@@ -57,7 +57,7 @@ func NewUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update code scanning alert: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
 			return renderer.RenderCodeScanningAlert(alert)
 		},
 	}
