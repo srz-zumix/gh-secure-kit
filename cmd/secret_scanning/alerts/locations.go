@@ -4,22 +4,17 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// LocationsOptions holds the format exporter for locations command output.
-type LocationsOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewLocationsCmd returns the secret-scanning alerts locations command
 func NewLocationsCmd() *cobra.Command {
 	var repo string
-	opts := &LocationsOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "locations <alert-number>",
@@ -48,12 +43,12 @@ func NewLocationsCmd() *cobra.Command {
 				return fmt.Errorf("failed to list locations for secret scanning alert: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderSecretScanningAlertLocations(locations)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

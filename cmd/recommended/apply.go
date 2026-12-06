@@ -106,11 +106,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 	f.StringArrayVar(&ignoreIDs, "ignore", nil, "Skip the given rule ID (can be specified multiple times)")
 	f.StringVar(&configFile, "config", "", "Path to a recommended configuration file (default: auto-discover .gh-secure-kit-recommended.yml in the current directory)")
 	f.BoolVarP(&dryRun, "dryrun", "n", false, "Report the fixes that would be applied, without changing anything")
-	if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
-		cmd.PreRunE = func(*cobra.Command, []string) error {
-			return fmt.Errorf("failed to configure output format: %w", err)
-		}
-	}
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

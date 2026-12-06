@@ -4,23 +4,18 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// RepoStatusOptions holds the format exporter for repo-status command output.
-type RepoStatusOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewRepoStatusCmd returns the code-scanning codeql variant-analyses repo-status command
 func NewRepoStatusCmd() *cobra.Command {
 	var repo string
 	var targetRepo string
-	opts := &RepoStatusOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "repo-status <variant-analysis-id>",
@@ -54,14 +49,14 @@ func NewRepoStatusCmd() *cobra.Command {
 				return fmt.Errorf("failed to get CodeQL variant analysis repository status: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeQLVariantAnalysisRepoStatus(status)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The controller repository in the format 'owner/repo'")
 	f.StringVar(&targetRepo, "target-repo", "", "The scanned repository in the format 'owner/repo' (required)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	_ = cmd.MarkFlagRequired("target-repo")
 	return cmd
 }

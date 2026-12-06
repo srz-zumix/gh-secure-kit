@@ -5,15 +5,11 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// ListOptions holds the format exporter for list command output.
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the security-advisories list command.
 func NewListCmd() *cobra.Command {
@@ -22,7 +18,7 @@ func NewListCmd() *cobra.Command {
 	var state string
 	var sort string
 	var direction string
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -55,7 +51,7 @@ Use --owner to list advisories across all repositories in an organization.
 				return fmt.Errorf("failed to list repository security advisories: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderRepositorySecurityAdvisories(advisories)
 		},
 	}
@@ -65,7 +61,7 @@ Use --owner to list advisories across all repositories in an organization.
 	cmdutil.StringEnumFlag(cmd, &state, "state", "", "", gh.RepositorySecurityAdvisoryStates, "Filter by state")
 	cmdutil.StringEnumFlag(cmd, &sort, "sort", "", "", gh.RepositorySecurityAdvisorySortOptions, "Sort by field")
 	cmdutil.StringEnumFlag(cmd, &direction, "direction", "", "", gh.RepositorySecurityAdvisoryDirections, "Sort direction")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

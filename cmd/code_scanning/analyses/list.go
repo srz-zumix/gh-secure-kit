@@ -3,24 +3,19 @@ package analyses
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// ListOptions holds the format exporter for list command output.
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the code-scanning analyses list command
 func NewListCmd() *cobra.Command {
 	var repo string
 	var sarifID string
 	var ref string
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -48,7 +43,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to list code scanning analyses: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeScanningAnalyses(analyses)
 		},
 	}
@@ -56,6 +51,6 @@ func NewListCmd() *cobra.Command {
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	f.StringVar(&sarifID, "sarif-id", "", "Filter analyses belonging to the same SARIF upload")
 	f.StringVar(&ref, "ref", "", "Filter by Git ref (branch or tag)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

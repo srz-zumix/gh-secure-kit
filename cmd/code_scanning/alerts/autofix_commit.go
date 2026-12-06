@@ -4,24 +4,19 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// AutofixCommitOptions holds the format exporter for autofix commit command output.
-type AutofixCommitOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewAutofixCommitCmd returns the code-scanning alerts autofix commit command.
 func NewAutofixCommitCmd() *cobra.Command {
 	var repo string
 	var targetRef string
 	var message string
-	opts := &AutofixCommitOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "commit <alert-number>",
@@ -57,7 +52,7 @@ The target branch must already exist. If omitted, the default branch is used.`,
 				return fmt.Errorf("failed to commit autofix for code scanning alert #%d: %w", alertNumber, err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeScanningAutofixCommit(commit)
 		},
 	}
@@ -65,6 +60,6 @@ The target branch must already exist. If omitted, the default branch is used.`,
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	f.StringVar(&targetRef, "target-ref", "", "The Git reference of the target branch for the commit (e.g. refs/heads/my-fix)")
 	f.StringVar(&message, "message", "", "Commit message for the autofix commit")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

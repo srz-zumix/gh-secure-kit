@@ -214,6 +214,7 @@ gh secure-kit actions workflow [<workflow-id> | <workflow-name> | <filename>] [f
 Parse workflow YAML (`.github/workflows/*.yml`) and `action.yml` files to list GitHub Actions dependencies.
 Unlike `gh secure-kit deps list`, this command parses YAML files directly without the Dependency Graph API.
 `--min-node-version` and `--filter-using` automatically enable `--recursive` to populate `runs.using` fields.
+With `--format markdown`, `--name-only` and `--name-with-ref` output bullet lists.
 
 ```sh
 # List all action dependencies in the current repository
@@ -247,7 +248,7 @@ gh secure-kit actions workflow --ref v1.2.3
 | ------ | ------- | --------- | ------------- |
 | `--field` | | | Comma-separated list of fields. Available: Name, Version, Owner, Repo, Path, Raw, Using, Node_Version, Job |
 | `--filter-using` | | | Filter by `runs.using` type (e.g. `node16`, `composite`, `docker`); prefix match; repeatable; auto-enables `--recursive` |
-| `--format` | | | Output format: {json\|dot\|drawio\|mermaid\|markdown\|tree} |
+| `--format` | | | Format: json/dot/drawio/mermaid/markdown/md/tree |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--min-node-version` | | `0` | Filter to show only actions using a Node version older than specified (e.g. `24` → node20, node16); auto-enables `--recursive` |
 | `--name-only` | | `false` | Output only action names |
@@ -267,6 +268,8 @@ gh secure-kit deps snapshot --file <file> [flags]
 
 Create a new dependency graph snapshot for a repository using the GitHub dependency submission API.
 The snapshot body must be provided as a JSON file via `--file`.
+Use `--format markdown` for a fenced code block or `--format json` for JSON.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
 
 **Key flags:** `--file` (required), `--repo`, `--format`
 
@@ -287,6 +290,9 @@ gh secure-kit deps diff <basehead> [flags]
 Show dependency changes between two commits, tags, or branches.
 The `basehead` argument must be in the format `<base>...<head>`.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 **Key flags:** `--repo`, `--format`
 
 **Examples:**
@@ -304,6 +310,8 @@ gh secure-kit deps list [flags]
 ```
 
 List dependency packages in the repository's SBOM.
+
+With `--format markdown`, `--name-only` outputs a bullet list.
 
 ```sh
 # List all packages in the current repository
@@ -331,7 +339,7 @@ gh secure-kit deps list --format json
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--exclude` | `-e` | | Exclude packages by ecosystem (repeatable) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--include` | `-i` | | Filter by ecosystem (repeatable) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
@@ -361,7 +369,7 @@ gh secure-kit deps actions graph --recursive
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | `"mermaid"` | Output format: {json\|dot\|drawio\|mermaid\|markdown} |
+| `--format` | | `"mermaid"` | Format: json/dot/drawio/mermaid/markdown/md |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--output` | `-o` | | Output file path (default: stdout) |
 | `--recursive` | `-r` | `false` | Recursively traverse referenced action repositories |
@@ -375,6 +383,8 @@ gh secure-kit deps actions list [flags]
 ```
 
 List dependency packages related to GitHub Actions in the repository's SBOM. Use `--recursive` to traverse referenced action repositories.
+
+With `--format markdown`, `--name-only` outputs a bullet list.
 
 ```sh
 # List Actions packages in the current repository
@@ -391,7 +401,7 @@ gh secure-kit deps actions list --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
 | `--recursive` | `-r` | `false` | Recursively traverse referenced action repositories |
@@ -406,6 +416,7 @@ gh secure-kit deps sbom generate-report [flags]
 
 Trigger a job to generate a software bill of materials (SBOM) report for a repository in SPDX JSON format.
 Use `deps sbom fetch-report` to retrieve the result once ready.
+Markdown output wraps the response details in a fenced code block.
 
 ```sh
 # Request an SBOM report for the current repository
@@ -419,7 +430,7 @@ gh secure-kit deps sbom generate-report --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -433,6 +444,8 @@ gh secure-kit deps sbom fetch-report <sbom-uuid> [flags]
 Fetch a software bill of materials (SBOM) report previously requested via `deps sbom generate-report`.
 If the report is not ready yet, a pending message is shown; retry later.
 
+A pending message remains plain text in Markdown mode.
+
 ```sh
 # Fetch a previously requested SBOM report
 gh secure-kit deps sbom fetch-report 00000000-0000-0000-0000-000000000000
@@ -442,7 +455,7 @@ gh secure-kit deps sbom fetch-report 00000000-0000-0000-0000-000000000000
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -454,6 +467,8 @@ gh secure-kit deps submodule list [flags]
 ```
 
 List submodules of the specified repository. Use `--recursive` to include nested submodules.
+
+With `--format markdown`, `--name-only` outputs a bullet list.
 
 ```sh
 # List submodules in the current repository
@@ -467,7 +482,7 @@ gh secure-kit deps submodule list --recursive
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only submodule names |
 | `--recursive` | `-r` | `false` | Recursively list nested submodules |
@@ -481,6 +496,8 @@ gh secure-kit deps unity list [flags]
 ```
 
 List dependency packages defined in a Unity project's Packages/manifest.json.
+
+With `--format markdown`, `--name-only` outputs a bullet list.
 
 ```sh
 # List Unity packages in the current repository
@@ -498,7 +515,7 @@ gh secure-kit deps unity list --ref main
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--field` | | `"Name,Version,SHA,Path,URL"` | Comma-separated list of fields to display in table output |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
 | `--path` | | `"Packages/manifest.json"` | Path to manifest.json within the repository |
@@ -535,6 +552,10 @@ Enable the dependency graph for all eligible repositories in an organization.
 | `--owner` | `-o` | | The organization name (optional) |
 
 ## Dependabot
+
+For `alerts get` and `alerts update`, `--format markdown` (or `--format md`)
+wraps the alert details in a fenced code block. `--jq` and `--template` require
+`--format json`.
 
 ### List Dependabot alerts (gh secure-kit dependabot alerts list)
 
@@ -573,7 +594,7 @@ gh secure-kit dependabot alerts list --format json
 | ------ | ------- | --------- | ------------- |
 | `--direction` | | `""` | Sort direction {asc\|desc} |
 | `--ecosystem` | | `""` | Filter by ecosystem {composer\|go\|maven\|npm\|nuget\|pip\|pub\|rubygems\|rust} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (lists alerts for all repositories in the org) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -600,13 +621,16 @@ gh secure-kit dependabot alerts get 42 --repo owner/repo
 
 # JSON output
 gh secure-kit dependabot alerts get 1 --format json
+
+# Markdown output
+gh secure-kit dependabot alerts get 1 --format markdown
 ```
 
 **Flags:**
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -636,7 +660,7 @@ gh secure-kit dependabot alerts update 1 --state dismissed --dismissed-reason no
 | ------ | ------- | --------- | ------------- |
 | `--dismissed-comment` | | `""` | Optional comment associated with dismissing the alert |
 | `--dismissed-reason` | | `""` | Reason for dismissing; required when state is dismissed {fix_started\|inaccurate\|no_bandwidth\|not_used\|tolerable_risk} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--state` | | | The state to set {dismissed\|open} (required) |
@@ -665,7 +689,7 @@ gh secure-kit dependabot repository-access list --owner my-org --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -784,22 +808,26 @@ Enable Dependabot security updates for all eligible repositories in an organizat
 gh secure-kit code-quality setup get [flags]
 ```
 
-Gets the code quality setup configuration for a repository.
+Gets the code quality setup configuration for a repository. Use
+`--format markdown` to output the fields as a Markdown `FIELD`/`VALUE` table.
 
 **Examples:**
 
 ```sh
 gh secure-kit code-quality setup get
 gh secure-kit code-quality setup get --repo owner/repo
-gh secure-kit code-quality setup get --json state,languages
+gh secure-kit code-quality setup get --repo owner/repo --format markdown
+gh secure-kit code-quality setup get --format json --jq '.state'
 ```
 
 **Key Flags:**
 
 | Flag | Description |
-|------|-------------|
+| ------ | ------------- |
+| `--format` | Format: json/markdown/md; default: text |
+| `--jq` / `-q` | Filter JSON output using a jq expression |
 | `--repo` / `-R` | The repository in the format `owner/repo` |
-| `--json` | Output JSON (specify fields) |
+| `--template` / `-t` | Format JSON output using a Go template |
 
 ### Update code quality setup configuration (gh secure-kit code-quality setup update)
 
@@ -828,6 +856,10 @@ gh secure-kit code-quality setup update --runner-type labeled --runner-label my-
 | `--runner-label` | Runner label (required when `--runner-type` is `labeled`) |
 
 ## Code Scanning
+
+For commands supporting `--format markdown`, detail output uses fenced code blocks;
+nonempty lists and `default-setup get` use tables. Empty lists print a plain-text
+message. `--jq` and `--template` require `--format json`.
 
 ### List code scanning alerts (gh secure-kit code-scanning alerts list)
 
@@ -868,7 +900,7 @@ gh secure-kit code-scanning alerts list --repo owner/repo
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--direction` | | `""` | Sort direction {asc\|desc} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (lists alerts for all repositories in the org) |
 | `--ref` | | `""` | Filter by Git ref (branch, tag, or pull request) |
@@ -900,7 +932,7 @@ gh secure-kit code-scanning alerts get 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -928,7 +960,7 @@ gh secure-kit code-scanning alerts instances 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | `""` | Filter by Git ref (branch, tag, or pull request) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -959,7 +991,7 @@ gh secure-kit code-scanning alerts update 42 --state dismissed --dismissed-reaso
 | ------ | ------- | --------- | ------------- |
 | `--dismissed-comment` | | `""` | Optional comment associated with dismissing the alert |
 | `--dismissed-reason` | | `""` | Reason for dismissing; required when state is dismissed {false positive\|used in tests\|won't fix} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--state` | | | The state to set {dismissed\|open} (required) |
@@ -981,7 +1013,7 @@ gh secure-kit code-scanning alerts autofix get 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1002,7 +1034,7 @@ gh secure-kit code-scanning alerts autofix create 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1030,7 +1062,7 @@ gh secure-kit code-scanning alerts autofix commit 42 \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--message` | | `""` | Commit message for the autofix commit |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -1063,7 +1095,7 @@ gh secure-kit code-scanning analyses list --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | `""` | Filter by Git ref (branch or tag) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -1090,7 +1122,7 @@ gh secure-kit code-scanning analyses get 201 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1138,7 +1170,7 @@ gh secure-kit code-scanning codeql list --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1163,7 +1195,7 @@ gh secure-kit code-scanning codeql get python --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1215,7 +1247,7 @@ gh secure-kit code-scanning codeql variant-analyses create \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--language` | | | The CodeQL query language (required) |
 | `--query-pack` | | | Path to a zipped CodeQL query pack file to upload (required) |
@@ -1241,7 +1273,7 @@ gh secure-kit code-scanning codeql variant-analyses get 123 --repo my-org/contro
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The controller repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1264,7 +1296,7 @@ gh secure-kit code-scanning codeql variant-analyses repo-status 123 \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The controller repository in the format 'owner/repo' |
 | `--target-repo` | | | The scanned repository in the format 'owner/repo' (required) |
@@ -1290,7 +1322,7 @@ gh secure-kit code-scanning sarif get 47177e22-5596-11eb-80a1-c1e54ef945c6 --rep
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1325,7 +1357,7 @@ gh secure-kit code-scanning sarif upload \
 | ------ | ------- | --------- | ------------- |
 | `--checkout-uri` | | `""` | The base directory used in the analysis |
 | `--commit-sha` | | | The SHA of the commit to which the analysis relates (required) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | | The full Git reference (e.g. refs/heads/main) (required) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -1380,7 +1412,7 @@ gh secure-kit code-scanning default-setup get --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1405,7 +1437,7 @@ gh secure-kit code-scanning default-setup update --repo owner/repo --state not-c
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--languages` | | | CodeQL languages to be analyzed (comma-separated, defaults to auto-detected languages) |
 | `--query-suite` | | `""` | CodeQL query suite to be used {default\|extended} |
@@ -1414,6 +1446,11 @@ gh secure-kit code-scanning default-setup update --repo owner/repo --state not-c
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
 
 ## Code Security
+
+The `configurations get`, `create`, and `update` commands accept optional
+`--format json`, `--format markdown`, or `--format md` (default: text).
+Markdown wraps the configuration details in a fenced code block. `--jq` and
+`--template` require `--format json`.
 
 ### List code security configurations (gh secure-kit code-security configurations list)
 
@@ -1438,7 +1475,7 @@ gh secure-kit code-security configurations list --owner my-org --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--target-type` | | `""` | Filter by target type {all\|global} |
@@ -1454,16 +1491,20 @@ Gets a code security configuration in an organization by ID.
 
 ```sh
 gh secure-kit code-security configurations get 1325 --owner my-org
+
+# Markdown output
+gh secure-kit code-security configurations get 1325 --owner my-org --format markdown
 ```
 
-**Flags**
+**Flags:**
 
 | Flag | Shorthand | Default | Description |
 | ---- | --------- | ------- | ----------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
+
 ### Create a code security configuration (gh secure-kit code-security configurations create)
 
 ```sh
@@ -1559,6 +1600,9 @@ gh secure-kit code-security configurations defaults [flags]
 
 Lists the default code security configurations applied to new repositories in an organization.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 gh secure-kit code-security configurations defaults --owner my-org
 ```
@@ -1583,6 +1627,9 @@ gh secure-kit code-security configurations repositories <configuration-id> [flag
 ```
 
 Lists the repositories associated with a code security configuration.
+
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
 
 ```sh
 gh secure-kit code-security configurations repositories 1325 --owner my-org
@@ -1641,18 +1688,24 @@ Get a repository security advisory by its GHSA identifier.
 ### List global security advisories (gh secure-kit security-advisories global list)
 
 ```sh
-gh secure-kit security-advisories global list [--type <type>] [--severity <severity>] [--ecosystem <ecosystem>] [--ghsa-id <id>] [--cve-id <id>]
+gh secure-kit security-advisories global list [flags]
 ```
 
 List global security advisories from the GitHub Advisory Database. Filter by type, severity, ecosystem, GHSA ID, or CVE ID.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ### List security advisories (gh secure-kit security-advisories list)
 
 ```sh
-gh secure-kit security-advisories list [--repo <owner/repo>] [--owner <org>] [--state <state>] [--sort <field>] [--direction <asc|desc>]
+gh secure-kit security-advisories list [flags]
 ```
 
 List repository security advisories for a repository or organization. Use `--owner` for org-wide listing.
+
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
 
 ### Report vulnerability in a repository (gh secure-kit security-advisories report)
 
@@ -1716,6 +1769,9 @@ gh secure-kit secret-scanning alerts list [flags]
 
 List secret scanning alerts for a repository (use `--repo`) or for all repositories in an organization (use `--owner`). Supports filtering by state, secret type, resolution, and validity.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 # List alerts for a repository
 gh secure-kit secret-scanning alerts list --repo owner/repo
@@ -1734,6 +1790,8 @@ gh secure-kit secret-scanning alerts get <alert-number> [flags]
 ```
 
 Get a single secret scanning alert by its number for a repository.
+Use `--format markdown` or `--format md` to wrap the alert details in a fenced
+code block; `--jq` and `--template` require JSON output.
 
 ```sh
 gh secure-kit secret-scanning alerts get 42 --repo owner/repo
@@ -1750,6 +1808,9 @@ gh secure-kit secret-scanning alerts locations <alert-number> [flags]
 
 List all locations where a secret scanning alert was detected in the repository.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 gh secure-kit secret-scanning alerts locations 42 --repo owner/repo
 ```
@@ -1761,6 +1822,8 @@ gh secure-kit secret-scanning alerts update <alert-number> [flags]
 ```
 
 Update the state of a secret scanning alert. A `--resolution` is required when setting state to `resolved`.
+Use `--format markdown` or `--format md` to wrap the updated alert details in a
+fenced code block; `--jq` and `--template` require JSON output.
 
 ```sh
 # Resolve an alert
@@ -1809,6 +1872,9 @@ gh secure-kit secret-scanning push-protection list [flags]
 ```
 
 List secret scanning push protection pattern configurations for an organization, including provider and custom pattern overrides.
+
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
 
 ```sh
 gh secure-kit secret-scanning push-protection list --owner my-org
@@ -2108,6 +2174,9 @@ gh secure-kit secret-scanning dangling-commits [flags]
 
 Scan candidate commits that may no longer be reachable from any branch or tag ref, but that the GitHub API still serves, for secrets. Such commits are left behind by squash or rebase merges, by force-pushes on a pull request head branch, and by closed unmerged pull requests, so a secret removed by rewriting history can still be read from them. By default every closed pull request is inspected, up to `--limit`; pass `--pr` to inspect specific pull requests instead. When inspecting pull requests, these candidates are reported without confirming that they are truly unreachable, so some may still be reachable from a branch or tag; pass `--reachability-check=refs` to verify reachability from remote branches and tags before scanning. With `--local`, the commits that no local ref reaches but that still exist on the remote are scanned instead, which requires running inside a clone of the repository. The detected commits are fetched into the current clone when it is a clone of the scanned repository, otherwise into a temporary repository, and scanned from the fetched git objects, falling back to the GitHub API for any commit or file the fetch could not provide; pass `--no-fetch` to read their contents through the GitHub API instead, which is slower and consumes API rate limit. Files that contain a detected secret are written under `--download-dir` when it is set. This is an independent reimplementation and does not use GitHub's official secret scanning patterns. Exits with status 1 if any secret is found.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 # Inspect every closed pull request of the current repository
 gh secure-kit secret-scanning dangling-commits
@@ -2361,9 +2430,15 @@ gh secure-kit secret-scanning local patterns [flags]
 
 List the built-in and user-defined secret scanning patterns used by `secret-scanning local check`, including whether each is enabled.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 # List all local secret scanning patterns
 gh secure-kit secret-scanning local patterns
+
+# Output a Markdown table
+gh secure-kit secret-scanning local patterns --format markdown
 
 # Filter patterns using the organization's secret scanning pattern configuration
 gh secure-kit secret-scanning local patterns --owner my-org --pattern-config
@@ -2509,6 +2584,9 @@ supported hook. JSON reports these as `state`, `config_state`, and
 an unrelated file or a conflicting registration, and `not_installed` indicates
 absence. Config status does not list other tools' registrations.
 
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
+
 ```sh
 gh secure-kit secret-scanning local hook status
 
@@ -2591,6 +2669,9 @@ gh secure-kit secret-scanning scan-history [flags]
 ```
 
 Get the latest default incremental and backfill secret scanning scan history for a repository.
+
+Use `--format markdown` for Markdown tables or `--format json` for JSON output.
+Omit `--format` for default text output. `--jq` and `--template` require JSON.
 
 ```sh
 gh secure-kit secret-scanning scan-history --repo owner/repo
@@ -2694,77 +2775,97 @@ Enable vulnerability alerts for a repository.
 ### Get the status of automated security fixes for a repository (gh secure-kit repo automated-security-fixes status)
 
 ```sh
-gh secure-kit repo automated-security-fixes status [--owner <org>] [--repo <owner/repo>]
+gh secure-kit repo automated-security-fixes status [flags]
 ```
 
-Get the status of automated security fixes for a repository, including whether it is enabled and paused.
+Get the status of automated security fixes for a repository, including whether
+it is enabled and paused. Output defaults to a field/value table.
+Use `--format json` or `--format markdown` (`md` is an alias) to change the format.
+`--jq` and `--template` require `--format json`.
 
 ```sh
 gh secure-kit repo automated-security-fixes status --repo owner/repo
 
 # Output as JSON
 gh secure-kit repo automated-security-fixes status --repo owner/repo --format json
+
+# Output as Markdown (md is also accepted)
+gh secure-kit repo automated-security-fixes status --repo owner/repo --format markdown
 ```
 
 **Flags:**
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
-| `--jq` | `-q` | | Filter JSON output using a jq expression |
-| `--owner` | `-o` | | The organization name (optional) |
-| `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
-| `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
+| `--jq` | `-q` | `""` | JSON jq filter (JSON only) |
+| `--owner` | `-o` | `""` | Organization name (optional) |
+| `--repo` | `-R` | `""` | Repository: owner/repo (optional) |
+| `--template` | `-t` | `""` | JSON Go template (JSON only) |
 
 ### Get the status of private vulnerability reporting for a repository (gh secure-kit repo private-vulnerability-reporting status)
 
 ```sh
-gh secure-kit repo private-vulnerability-reporting status [--owner <org>] [--repo <owner/repo>]
+gh secure-kit repo private-vulnerability-reporting status [flags]
 ```
 
 Get the status of private vulnerability reporting for a repository.
+Output defaults to a field/value table.
+Use `--format json` or `--format markdown` (`md` is an alias) to change the format.
+`--jq` and `--template` require `--format json`.
 
 ```sh
 gh secure-kit repo private-vulnerability-reporting status --repo owner/repo
 
 # Output as JSON
-gh secure-kit repo private-vulnerability-reporting status --repo owner/repo --format json
+gh secure-kit repo private-vulnerability-reporting status \
+  --repo owner/repo --format json
+
+# Output as Markdown (md is also accepted)
+gh secure-kit repo private-vulnerability-reporting status \
+  --repo owner/repo --format markdown
 ```
 
 **Flags:**
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
-| `--jq` | `-q` | | Filter JSON output using a jq expression |
-| `--owner` | `-o` | | The organization name (optional) |
-| `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
-| `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
+| `--jq` | `-q` | `""` | JSON jq filter (JSON only) |
+| `--owner` | `-o` | `""` | Organization name (optional) |
+| `--repo` | `-R` | `""` | Repository: owner/repo (optional) |
+| `--template` | `-t` | `""` | JSON Go template (JSON only) |
 
 ### Get the status of vulnerability alerts for a repository (gh secure-kit repo vulnerability-alerts status)
 
 ```sh
-gh secure-kit repo vulnerability-alerts status [--owner <org>] [--repo <owner/repo>]
+gh secure-kit repo vulnerability-alerts status [flags]
 ```
 
 Get the status of vulnerability alerts for a repository.
+Output defaults to a field/value table.
+Use `--format json` or `--format markdown` (`md` is an alias) to change the format.
+`--jq` and `--template` require `--format json`.
 
 ```sh
 gh secure-kit repo vulnerability-alerts status --repo owner/repo
 
 # Output as JSON
 gh secure-kit repo vulnerability-alerts status --repo owner/repo --format json
+
+# Output as Markdown (md is also accepted)
+gh secure-kit repo vulnerability-alerts status --repo owner/repo --format markdown
 ```
 
 **Flags:**
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
-| `--jq` | `-q` | | Filter JSON output using a jq expression |
-| `--owner` | `-o` | | The organization name (optional) |
-| `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
-| `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
+| `--jq` | `-q` | `""` | JSON jq filter (JSON only) |
+| `--owner` | `-o` | `""` | Organization name (optional) |
+| `--repo` | `-R` | `""` | Repository: owner/repo (optional) |
+| `--template` | `-t` | `""` | JSON Go template (JSON only) |
 
 ## Advanced Security
 
@@ -2801,7 +2902,7 @@ Enable GitHub Advanced Security for all eligible repositories in an organization
 ### Detect credential-related operations in the organization audit log (gh secure-kit audit-log credentials)
 
 ```sh
-gh secure-kit audit-log credentials [--owner <org>] [--category <category>,...] [--since <time>] [--until <time>]
+gh secure-kit audit-log credentials [flags]
 ```
 
 Detect operations on credentials in the organization audit log: SSH keys and deploy keys, personal access tokens, SSO credential authorizations, OAuth apps, GitHub Apps, and repository/environment secrets. Results are listed newest first with a `CATEGORY` column.
@@ -2837,7 +2938,7 @@ gh secure-kit audit-log credentials --owner my-org --category secret --since 7d
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--category` | `-c` | all | Categories to detect: {ssh\|pat\|sso-credential\|oauth-app\|github-app\|secret} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | | The organization name (optional) |
 | `--since` | | | Only include entries at or after this time (RFC3339, YYYY-MM-DD, or period like 7d) |
@@ -2966,7 +3067,7 @@ gh secure-kit recommended check --format markdown
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: always exit 0 |
 | `--fixable-only` | | `false` | Only show rules that can be fixed with `recommended apply` |
-| `--format` | | `""` | Output format: {json\|markdown}; default: table |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (checks organization-scoped rules) |
@@ -3015,7 +3116,7 @@ gh secure-kit recommended apply --dryrun --format markdown
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--dryrun` | `-n` | `false` | Report the fixes that would be applied, without changing anything |
-| `--format` | | `""` | Output format: {json\|markdown}; default: table |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (applies organization-scoped fixes) |
@@ -3114,7 +3215,7 @@ gh secure-kit recommended list --format markdown
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--fixable-only` | | `false` | Only list rules that can be fixed with `recommended apply` |
-| `--format` | | `""` | Output format: {json\|markdown}; default: table |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--scope` | | `""` | Only list rules for this scope {repository\|organization} |
 | `--severity` | | `""` | Only list rules at or above this severity {critical\|high\|medium\|low\|info} |

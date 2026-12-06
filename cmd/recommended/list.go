@@ -38,10 +38,6 @@ func NewListCmd() *cobra.Command {
 	cmdutil.StringEnumFlag(cmd, &scope, "scope", "", "", []string{string(catalog.ScopeRepository), string(catalog.ScopeOrganization)}, "Only list rules for this scope")
 	cmdutil.StringEnumFlag(cmd, &severity, "severity", "", "", catalog.Severities, "Only list rules at or above this severity")
 	f.BoolVar(&fixableOnly, "fixable-only", false, "Only list rules that can be fixed with 'recommended apply'")
-	if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
-		cmd.PreRunE = func(*cobra.Command, []string) error {
-			return fmt.Errorf("failed to configure output format: %w", err)
-		}
-	}
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

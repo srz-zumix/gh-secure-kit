@@ -125,11 +125,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 	f.StringVar(&configFile, "config", "", "Path to a recommended configuration file (default: auto-discover .gh-secure-kit-recommended.yml in the current directory)")
 	f.BoolVar(&fixableOnly, "fixable-only", false, "Only show rules that can be fixed with 'recommended apply'")
 	f.BoolVar(&exitCode, "exit-code", false, "Exit with status 1 if any rule fails; default: always exit 0")
-	if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
-		cmd.PreRunE = func(*cobra.Command, []string) error {
-			return fmt.Errorf("failed to configure output format: %w", err)
-		}
-	}
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

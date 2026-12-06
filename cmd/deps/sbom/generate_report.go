@@ -3,21 +3,17 @@ package sbom
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-type GenerateReportOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewGenerateReportCmd returns the deps sbom generate-report command
 func NewGenerateReportCmd() *cobra.Command {
 	var repo string
-	opts := &GenerateReportOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "generate-report",
@@ -40,12 +36,12 @@ func NewGenerateReportCmd() *cobra.Command {
 				return fmt.Errorf("failed to request SBOM report generation: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderSBOMReportGeneration(result)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

@@ -6,15 +6,11 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/auditlog"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// CredentialsOptions holds the format exporter for command output.
-type CredentialsOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewCredentialsCmd returns the audit-log credentials command.
 func NewCredentialsCmd() *cobra.Command {
@@ -22,7 +18,7 @@ func NewCredentialsCmd() *cobra.Command {
 	var categories []string
 	var since string
 	var until string
-	opts := &CredentialsOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "credentials",
@@ -60,7 +56,7 @@ dates (2006-01-02), or relative periods such as 7d, 2w, 24h (default: no limit).
 				return fmt.Errorf("failed to detect credential-related audit log entries: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return auditlog.RenderDetections(renderer, detections)
 		},
 	}
@@ -69,6 +65,6 @@ dates (2006-01-02), or relative periods such as 7d, 2w, 24h (default: no limit).
 	cmdutil.StringSliceEnumFlag(cmd, &categories, "category", "c", nil, auditlog.Categories, "Categories to detect (default: all)")
 	f.StringVar(&since, "since", "", "Only include entries at or after this time (RFC3339, YYYY-MM-DD, or period like 7d)")
 	f.StringVar(&until, "until", "", "Only include entries at or before this time (RFC3339, YYYY-MM-DD, or period like 7d)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

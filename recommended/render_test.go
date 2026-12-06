@@ -95,7 +95,7 @@ func TestRenderMarkdownResults(t *testing.T) {
 	output := captureRenderOutput(t, func() error {
 		return RenderResults(render.RendererOptions{Format: render.FormatMarkdown}, []Result{result})
 	})
-	if got := strings.Count(output, "\n"); got != 3 {
+	if got := strings.Count(strings.Trim(output, "\n"), "\n") + 1; got != 3 {
 		t.Fatalf("want three physical table lines, got %d:\n%s", got, output)
 	}
 	output = normalizeMarkdownTable(t, output)

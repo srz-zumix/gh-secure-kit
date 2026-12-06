@@ -4,22 +4,17 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// GetOptions holds the format exporter for get command output.
-type GetOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewGetCmd returns the code-security configurations get command
 func NewGetCmd() *cobra.Command {
 	var owner string
-	opts := &GetOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "get <configuration-id>",
@@ -47,12 +42,12 @@ func NewGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeSecurityConfiguration(c)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&owner, "owner", "o", "", "The organization name")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

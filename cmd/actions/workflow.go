@@ -100,7 +100,11 @@ Use --filter-using to filter by runs.using type (e.g. node16, composite, docker;
 					return renderer.RenderNames(refs)
 				}
 			} else {
-				return renderer.RenderWorkflowDependenciesWithFormat(renderOptions.Format, deps, fields)
+				format := renderOptions.Format
+				if format == render.FormatMarkdownShort {
+					format = render.FormatMarkdown
+				}
+				return renderer.RenderWorkflowDependenciesWithFormat(format, deps, fields)
 			}
 		},
 	}
@@ -115,6 +119,8 @@ Use --filter-using to filter by runs.using type (e.g. node16, composite, docker;
 	cmdutil.StringSliceEnumFlag(cmd, &fields, "field", "", nil, render.WorkflowDependencyFields, "Comma-separated list of fields to display in table output")
 
 	// Supported formats are the same as 'list' command, but with additional graph formats that visualize workflow and action relationships
-	_ = cmdflags.AddFormatFlags(cmd, &renderOptions, "", []string{"dot", "drawio", "mermaid", "markdown", "tree"})
+	cmdflags.AddFormatFlags(cmd, &renderOptions, "", []string{
+		"dot", "drawio", "mermaid", render.FormatMarkdown, render.FormatMarkdownShort, "tree",
+	})
 	return cmd
 }

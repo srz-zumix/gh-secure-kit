@@ -5,17 +5,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// CreateOptions holds the format exporter for create command output.
-type CreateOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewCreateCmd returns the code-scanning codeql variant-analyses create command
 func NewCreateCmd() *cobra.Command {
@@ -25,7 +20,7 @@ func NewCreateCmd() *cobra.Command {
 	var repositories []string
 	var repositoryOwners []string
 	var repositoryLists []string
-	opts := &CreateOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -67,7 +62,7 @@ must be specified to select the target repositories.`,
 				return fmt.Errorf("failed to create CodeQL variant analysis: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeQLVariantAnalysis(analysis)
 		},
 	}
@@ -78,7 +73,7 @@ must be specified to select the target repositories.`,
 	f.StringSliceVar(&repositories, "repositories", nil, "Repositories to analyze, in 'owner/repo' format (comma-separated, no default)")
 	f.StringSliceVar(&repositoryOwners, "repository-owners", nil, "Organizations or users whose repositories to analyze (comma-separated, no default)")
 	f.StringSliceVar(&repositoryLists, "repository-lists", nil, "Names of repository lists to analyze (comma-separated, no default)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	_ = cmd.MarkFlagRequired("language")
 	_ = cmd.MarkFlagRequired("query-pack")
 	cmd.MarkFlagsMutuallyExclusive("repositories", "repository-owners", "repository-lists")

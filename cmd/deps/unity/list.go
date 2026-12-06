@@ -5,16 +5,12 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 	"github.com/srz-zumix/go-gh-extension/pkg/unity"
 )
-
-// ListOptions holds options for the unity list command.
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the unity list command.
 func NewListCmd() *cobra.Command {
@@ -23,7 +19,7 @@ func NewListCmd() *cobra.Command {
 	var path string
 	var nameOnly bool
 	var fields []string
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -52,7 +48,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to resolve file packages: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			if nameOnly {
 				return renderer.RenderNames(packages)
 			} else {
@@ -66,6 +62,6 @@ func NewListCmd() *cobra.Command {
 	f.StringVar(&ref, "ref", "", "Branch, tag, or commit SHA to read from (default: repository default branch)")
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	cmdutil.StringSliceEnumFlag(cmd, &fields, "field", "", nil, render.UnityPackageFields, "Comma-separated list of fields to display in table output")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

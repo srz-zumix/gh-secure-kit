@@ -53,6 +53,9 @@ func NewGraphCmd() *cobra.Command {
 				renderer = render.NewRenderer(renderOptions)
 			}
 
+			if renderOptions.Format == render.FormatMarkdownShort {
+				renderOptions.Format = render.FormatMarkdown
+			}
 			return renderer.RenderGraphEdge(renderOptions.Format, edges)
 		},
 	}
@@ -62,11 +65,9 @@ func NewGraphCmd() *cobra.Command {
 	f.StringVarP(&output, "output", "o", "", "Output file path (default: stdout)")
 
 	// Supported formats are the same as 'list' command, but with additional graph formats that visualize workflow and action relationships
-	if err := cmdflags.AddFormatFlags(cmd, &renderOptions, "mermaid", []string{"dot", "drawio", "mermaid", "markdown"}); err != nil {
-		cmd.PreRunE = func(*cobra.Command, []string) error {
-			return fmt.Errorf("failed to configure output format: %w", err)
-		}
-	}
+	cmdflags.AddFormatFlags(cmd, &renderOptions, "mermaid", []string{
+		"dot", "drawio", "mermaid", render.FormatMarkdown, render.FormatMarkdownShort,
+	})
 
 	return cmd
 }

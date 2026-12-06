@@ -4,22 +4,17 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// AutofixGetOptions holds the format exporter for autofix get command output.
-type AutofixGetOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewAutofixGetCmd returns the code-scanning alerts autofix get command.
 func NewAutofixGetCmd() *cobra.Command {
 	var repo string
-	opts := &AutofixGetOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "get <alert-number>",
@@ -48,12 +43,12 @@ func NewAutofixGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get autofix for code scanning alert #%d: %w", alertNumber, err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeScanningAutofix(autofix)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

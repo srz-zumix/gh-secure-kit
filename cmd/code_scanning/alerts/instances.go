@@ -4,23 +4,18 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// InstancesOptions holds the format exporter for instances command output.
-type InstancesOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewInstancesCmd returns the code-scanning alerts instances command
 func NewInstancesCmd() *cobra.Command {
 	var repo string
 	var ref string
-	opts := &InstancesOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "instances <alert-number>",
@@ -52,13 +47,13 @@ func NewInstancesCmd() *cobra.Command {
 				return fmt.Errorf("failed to list code scanning alert instances: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeScanningAlertInstances(instances)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	f.StringVar(&ref, "ref", "", "Filter by Git ref (branch, tag, or pull request)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

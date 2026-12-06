@@ -5,22 +5,18 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-type SnapshotOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewSnapshotCmd returns the deps snapshot command
 func NewSnapshotCmd() *cobra.Command {
 	var repo string
 	var file string
-	opts := &SnapshotOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "snapshot",
@@ -71,7 +67,7 @@ Example JSON file:
 				return fmt.Errorf("failed to create dependency snapshot: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderDependencyGraphSnapshotResult(result)
 		},
 	}
@@ -79,6 +75,6 @@ Example JSON file:
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	f.StringVarP(&file, "file", "f", "", "Path to a JSON file containing the snapshot body (required)")
 	_ = cmd.MarkFlagRequired("file")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

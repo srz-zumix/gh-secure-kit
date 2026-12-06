@@ -3,23 +3,18 @@ package configurations
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// CreateOptions holds the format exporter for create command output.
-type CreateOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewCreateCmd returns the code-security configurations create command
 func NewCreateCmd() *cobra.Command {
 	var owner string
+	var renderOptions render.RendererOptions
 	configOpts := &gh.CodeSecurityConfigurationOptions{}
-	opts := &CreateOptions{}
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -43,7 +38,7 @@ func NewCreateCmd() *cobra.Command {
 				return fmt.Errorf("failed to create code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeSecurityConfiguration(c)
 		},
 	}
@@ -52,6 +47,6 @@ func NewCreateCmd() *cobra.Command {
 	addConfigFeatureFlags(cmd, configOpts)
 	_ = cmd.MarkFlagRequired("name")
 	_ = cmd.MarkFlagRequired("description")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

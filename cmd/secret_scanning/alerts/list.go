@@ -5,15 +5,11 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// ListOptions holds the format exporter for list command output.
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the secret-scanning alerts list command
 func NewListCmd() *cobra.Command {
@@ -25,7 +21,7 @@ func NewListCmd() *cobra.Command {
 	var validity string
 	var sort string
 	var direction string
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -62,7 +58,7 @@ Use --owner to list alerts across all repositories in an organization.
 				return fmt.Errorf("failed to list secret scanning alerts: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderSecretScanningAlerts(alerts)
 		},
 	}
@@ -75,7 +71,7 @@ Use --owner to list alerts across all repositories in an organization.
 	cmdutil.StringEnumFlag(cmd, &validity, "validity", "", "", gh.SecretScanningAlertValidities, "Filter by validity")
 	cmdutil.StringEnumFlag(cmd, &sort, "sort", "", "", gh.SecretScanningAlertSortOptions, "Sort by field")
 	cmdutil.StringEnumFlag(cmd, &direction, "direction", "", "", []string{"asc", "desc"}, "Sort direction")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

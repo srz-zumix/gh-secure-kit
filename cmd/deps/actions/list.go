@@ -3,23 +3,19 @@ package actions
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the deps actions list command
 func NewListCmd() *cobra.Command {
 	var repo string
 	var nameOnly bool
 	var recursive bool
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -42,7 +38,7 @@ func NewListCmd() *cobra.Command {
 				return fmt.Errorf("failed to get actions dependencies recursively: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			if nameOnly {
 				packages := gh.FlattenSBOMPackages(sboms)
 				return renderer.RenderNames(packages)
@@ -55,6 +51,6 @@ func NewListCmd() *cobra.Command {
 	f.BoolVar(&nameOnly, "name-only", false, "Output only package names")
 	f.BoolVarP(&recursive, "recursive", "r", false, "Recursively traverse referenced action repositories")
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }
