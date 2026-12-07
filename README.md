@@ -1477,6 +1477,90 @@ Get the latest default incremental and backfill secret scanning scan history for
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
 
+### Scan GitHub blob and Secret Scanning alert URLs
+
+```sh
+gh secure-kit secret-scanning verify check (--url <url>... | --input <path>) [flags]
+```
+
+Scan GitHub blob URLs with local built-in patterns. For alert URLs, report
+GitHub-provided validity and locally scan commit locations. Specify one or more
+`--url` values, or a `.json` array / `.jsonl` input file; the options are
+mutually exclusive. JSON records use the field named by `--url-column` (default
+`url`). The `--format` default is `table`; `json` and `jsonl` are also
+supported.
+
+Blob refs are resolved to commit IDs; ambiguous ref/path interpretations,
+including branch/tag conflicts, are rejected. A blob URL line anchor or alert
+location selects an inclusive range, while `--context` adds surrounding lines.
+`--whole-file` scans the complete file instead. Alert locations without usable
+commit, path, and line information, and non-commit location types, are reported
+as `not_scanned`. A local match does not confirm the exact secret reported by
+GitHub. Files larger than 1 MiB, binary files, directories, and Git LFS
+pointers are not scanned. Alert locations are retrieved in pages of up to 100,
+with a 100-page limit; reaching the limit is reported as an incomplete
+processing error while already retrieved locations are retained.
+
+Each match produces a result row; a successful scan with no matches produces a
+`no_match` row. Original JSON input fields are retained under `input` after
+recursive sanitization. `--exclude-repo` retains excluded input as `not_scanned`.
+Alert result rows include a one-based `location_index` to distinguish repeated
+locations.
+The default patterns are `github_personal_access_token` and
+`github_fine_grained_pat`. Valid `--status` values are `active`, `inactive`,
+`unknown`, `unsupported`, `not_requested`, and `not_applicable`; this filters
+`verification_status`, not the separate `alert_validity` field. An alert whose
+GitHub validity is `active` produces exit status 1.
+
+The URL host must be GitHub.com or a host configured in `gh` authentication.
+Credentials are retrieved for that same host and are never substituted from a
+different host. Matched values are never output. Recognized secrets in the
+input URL and preserved JSON fields are fully redacted. A fingerprint is a
+SHA-256 digest of the matched value; low-entropy values may be guessed from
+their digest. Alert validity comes from GitHub; local scanning does not verify
+tokens or use GitHub's official secret scanning patterns.
+
+`--verify`, `--verify-host`, `--output`, and `--overwrite` are reserved but not
+implemented; specifying them when they enable verification or file output
+returns an error. A processing error still makes the command fail even if
+`--status` filters its result from display.
+
+```sh
+# Scan a GitHub file URL
+gh secure-kit secret-scanning verify check \
+  --url 'https://github.com/example-owner/example-repo/blob/main/config.txt'
+
+# Scan a line range and return JSON
+gh secure-kit secret-scanning verify check \
+  --url 'https://github.com/example-owner/example-repo/blob/main/config.txt#L10-L20' \
+  --context 2 --format json
+
+# Read alert validity and scan its reported commit locations
+gh secure-kit secret-scanning verify check \
+  --url 'https://github.com/example-owner/example-repo/security/secret-scanning/7' \
+  --format json
+```
+
+**Flags:**
+
+| Flag | Short | Default | Description |
+| ------ | ------- | --------- | ------------- |
+| `--account` | | `""` | Authenticated `gh` account to use on the URL host |
+| `--context` | | `0` | Number of surrounding lines to scan around a blob or alert-location range |
+| `--exclude-repo` | | `""` | Skip repositories whose `owner/repo` matches this regular expression |
+| `--format` | | `"table"` | Output format: `table`, `json`, or `jsonl` |
+| `--input` | | `""` | JSON array or JSONL input file; mutually exclusive with `--url` |
+| `--max-concurrency` | | `4` | Maximum number of input records processed concurrently; must be positive |
+| `--output` | | `""` | Output file path (not implemented) |
+| `--overwrite` | | `false` | Allow replacing an output file (not implemented) |
+| `--pattern` | | GitHub classic and fine-grained PAT | Built-in pattern ID to scan; repeatable |
+| `--status` | | `""` | Filter displayed results by verification status |
+| `--url` | | none | GitHub blob or Secret Scanning alert URL; required unless `--input` is used, repeatable |
+| `--url-column` | | `"url"` | JSON input field containing the URL |
+| `--verify` | | `false` | Verify matched tokens (not implemented) |
+| `--verify-host` | | `""` | Token verification host (not implemented; requires `--verify`) |
+| `--whole-file` | | `false` | Scan the whole file instead of the selected URL or alert-location lines |
+
 ### Scan GitHub Actions job logs for secrets
 
 ```sh

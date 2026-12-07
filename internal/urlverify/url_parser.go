@@ -2,184 +2,191 @@ package urlverify
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-// ParseURL validates and parses a GitHub URL for blob or alert access.
-// Supported formats:
-// - https://HOST/OWNER/REPO/blob/REF/PATH[#LSTART[-LEND]]
-// - https://HOST/OWNER/REPO/security/secret-scanning/NUMBER
-func ParseURL(urlStr string) (*ParsedURL, error) {
-	if urlStr == "" {
+var (
+	lineAnchorPattern  = regexp.MustCompile(`^L([0-9]+)(?:-L([0-9]+))?$`)
+	alertNumberPattern = regexp.MustCompile(`^[0-9]+$`)
+)
+
+const (
+	maxURLLength       = 8192
+	maxURLPathSegments = 128
+)
+
+// ParseURL validates and parses a GitHub blob or Secret Scanning alert URL.
+func ParseURL(rawURL string) (*ParsedURL, error) {
+	if rawURL == "" {
 		return nil, fmt.Errorf("URL is empty")
 	}
-
-	u, err := url.Parse(urlStr)
+	if len(rawURL) > maxURLLength {
+		return nil, fmt.Errorf("URL exceeds the supported size limit")
+	}
+	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse URL: %w", err)
+		return nil, fmt.Errorf("URL is malformed")
 	}
-
-	// Validate scheme
-	if u.Scheme != "https" {
-		return nil, fmt.Errorf("URL scheme must be https, got %s", u.Scheme)
+	if u.Scheme != "https" || u.Opaque != "" {
+		return nil, fmt.Errorf("URL must use HTTPS")
 	}
-
-	// Normalize host (remove port, userinfo)
-	host := u.Hostname()
-	if host == "" {
-		return nil, fmt.Errorf("URL host is empty")
-	}
-
-	// Check for userinfo (should not be present)
 	if u.User != nil {
 		return nil, fmt.Errorf("URL must not contain userinfo")
 	}
-
-	// Parse path
-	pathParts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(pathParts) < 3 {
-		return nil, fmt.Errorf("URL path is too short")
+	host, err := normalizeURLAuthority(u)
+	if err != nil {
+		return nil, err
 	}
 
-	owner := pathParts[0]
-	repo := pathParts[1]
-
-	if owner == "" || repo == "" {
-		return nil, fmt.Errorf("URL owner or repo is empty")
+	escapedPath := u.EscapedPath()
+	if !strings.HasPrefix(escapedPath, "/") || strings.HasPrefix(escapedPath, "//") || strings.HasSuffix(escapedPath, "/") {
+		return nil, fmt.Errorf("URL path is invalid")
 	}
-
-	// Determine URL type (blob or alert)
-	if len(pathParts) >= 4 && pathParts[2] == "blob" {
-		return parseBlobURL(host, owner, repo, pathParts[3:], u)
+	escapedParts := strings.Split(strings.TrimPrefix(escapedPath, "/"), "/")
+	if len(escapedParts) > maxURLPathSegments {
+		return nil, fmt.Errorf("URL path exceeds the supported number of segments")
 	}
-
-	if len(pathParts) >= 5 && pathParts[2] == "security" && pathParts[3] == "secret-scanning" {
-		return parseAlertURL(host, owner, repo, pathParts[4:], u)
+	if len(escapedParts) < 3 || escapedParts[0] == "" || escapedParts[1] == "" {
+		return nil, fmt.Errorf("URL path must include an owner and repository")
 	}
+	parts := make([]string, len(escapedParts))
+	for i, part := range escapedParts {
+		parts[i], err = decodePathSegment(part)
+		if err != nil {
+			return nil, err
+		}
+	}
+	owner, repo := parts[0], parts[1]
 
-	return nil, fmt.Errorf("URL type not supported: path=%s", u.Path)
+	if len(parts) >= 4 && parts[2] == "blob" {
+		return parseBlobURL(host, owner, repo, parts[3:], u.Fragment)
+	}
+	if len(parts) == 5 && parts[2] == "security" && parts[3] == "secret-scanning" {
+		return parseAlertURL(host, owner, repo, parts[4])
+	}
+	return nil, fmt.Errorf("URL path is not a supported blob or alert URL")
 }
 
-func parseBlobURL(host, owner, repo string, parts []string, u *url.URL) (*ParsedURL, error) {
-	if len(parts) < 2 {
-		return nil, fmt.Errorf("blob URL requires ref and path")
+func normalizeURLAuthority(u *url.URL) (string, error) {
+	hostname := strings.ToLower(u.Hostname())
+	if hostname == "" || strings.ContainsAny(hostname, " \t\r\n") {
+		return "", fmt.Errorf("URL host is invalid")
 	}
-
-	ref := parts[0]
-	path := strings.Join(parts[1:], "/")
-
-	if ref == "" {
-		return nil, fmt.Errorf("ref is empty")
+	port := u.Port()
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", fmt.Errorf("URL port is invalid")
+		}
+		if n == 443 && hostname == "github.com" {
+			port = ""
+		}
 	}
-
-	if path == "" {
-		return nil, fmt.Errorf("path is empty")
+	if port != "" {
+		return net.JoinHostPort(hostname, port), nil
 	}
+	if strings.Contains(hostname, ":") {
+		return "[" + hostname + "]", nil
+	}
+	return strings.TrimSuffix(hostname, "."), nil
+}
 
-	startLine := 0
-	endLine := 0
+func decodePathSegment(segment string) (string, error) {
+	decoded, err := url.PathUnescape(segment)
+	if err != nil || decoded == "" || decoded == "." || decoded == ".." {
+		return "", fmt.Errorf("URL contains an invalid path segment")
+	}
+	if strings.ContainsAny(decoded, "/\\") || strings.ContainsRune(decoded, 0) {
+		return "", fmt.Errorf("URL contains an encoded path separator")
+	}
+	for _, r := range decoded {
+		if r < 0x20 || r == 0x7f {
+			return "", fmt.Errorf("URL contains a control character")
+		}
+	}
+	return decoded, nil
+}
 
-	// Parse line anchor: #LSTART or #LSTART-LEND
-	if u.Fragment != "" {
-		lineRange := parseLineAnchor(u.Fragment)
-		if lineRange != nil {
-			startLine = lineRange.Start
-			endLine = lineRange.End
+func parseBlobURL(host, owner, repo string, refPath []string, fragment string) (*ParsedURL, error) {
+	if len(refPath) < 2 {
+		return nil, fmt.Errorf("blob URL requires a ref and file path")
+	}
+	startLine, endLine := 0, 0
+	lineRange := false
+	var err error
+	if fragment != "" {
+		matches := lineAnchorPattern.FindStringSubmatch(fragment)
+		if len(matches) == 0 {
+			return nil, fmt.Errorf("blob URL line anchor is invalid")
+		}
+		startLine, err = strconv.Atoi(matches[1])
+		if err != nil {
+			return nil, fmt.Errorf("blob URL line range is invalid")
+		}
+		endLine = startLine
+		if len(matches) > 2 && matches[2] != "" {
+			lineRange = true
+			endLine, err = strconv.Atoi(matches[2])
+			if err != nil {
+				return nil, fmt.Errorf("blob URL line range is invalid")
+			}
+		}
+		if startLine < 1 || endLine < startLine {
+			return nil, fmt.Errorf("blob URL line range is invalid")
 		}
 	}
 
-	result := &ParsedURL{
-		Host:       host,
-		Owner:      owner,
-		Repo:       repo,
-		Type:       "blob",
-		Ref:        ref,
-		Path:       path,
-		StartLine:  startLine,
-		EndLine:    endLine,
-		QueryParam: parseQuery(u),
-	}
-
-	return result, nil
+	return &ParsedURL{
+		Host:      host,
+		Owner:     owner,
+		Repo:      repo,
+		Type:      "blob",
+		Ref:       refPath[0],
+		Path:      strings.Join(refPath[1:], "/"),
+		StartLine: startLine,
+		EndLine:   endLine,
+		LineRange: lineRange,
+		RefPath:   append([]string(nil), refPath...),
+	}, nil
 }
 
-func parseAlertURL(host, owner, repo string, parts []string, u *url.URL) (*ParsedURL, error) {
-	if len(parts) < 1 || parts[0] == "" {
-		return nil, fmt.Errorf("alert URL requires alert number")
-	}
-
-	alertNum, err := strconv.Atoi(parts[0])
-	if err != nil || alertNum <= 0 {
+func parseAlertURL(host, owner, repo, rawNumber string) (*ParsedURL, error) {
+	if !alertNumberPattern.MatchString(rawNumber) {
 		return nil, fmt.Errorf("alert number must be a positive integer")
 	}
-
-	result := &ParsedURL{
-		Host:       host,
-		Owner:      owner,
-		Repo:       repo,
-		Type:       "alert",
-		AlertNum:   alertNum,
-		QueryParam: parseQuery(u),
+	alertNumber, err := strconv.Atoi(rawNumber)
+	if err != nil || alertNumber <= 0 {
+		return nil, fmt.Errorf("alert number must be a positive integer")
 	}
-
-	return result, nil
+	return &ParsedURL{
+		Host:     host,
+		Owner:    owner,
+		Repo:     repo,
+		Type:     "alert",
+		AlertNum: alertNumber,
+	}, nil
 }
 
-// LineRange represents start and end line numbers.
-type LineRange struct {
-	Start int
-	End   int
-}
-
-// parseLineAnchor parses a line anchor like "L10" or "L10-L20".
-// Note: This parser assumes the fragment is properly encoded without slashes.
-func parseLineAnchor(fragment string) *LineRange {
-	// Remove query-style parameters if present
-	if idx := strings.Index(fragment, "&"); idx >= 0 {
-		fragment = fragment[:idx]
-	}
-
-	// Match pattern: L<number> or L<number>-L<number>
-	re := regexp.MustCompile(`^L(\d+)(?:-L(\d+))?$`)
-	matches := re.FindStringSubmatch(fragment)
-	if len(matches) == 0 {
-		return nil
-	}
-
-	startLine, _ := strconv.Atoi(matches[1])
-	if startLine <= 0 {
-		return nil
-	}
-
-	endLine := startLine
-	if len(matches) > 2 && matches[2] != "" {
-		end, _ := strconv.Atoi(matches[2])
-		if end > 0 && end >= startLine {
-			endLine = end
-		}
-	}
-
-	return &LineRange{Start: startLine, End: endLine}
-}
-
-// parseQuery extracts query parameters, ignoring display-only params.
-func parseQuery(u *url.URL) map[string]string {
-	result := make(map[string]string)
-	for key, values := range u.Query() {
-		if len(values) > 0 {
-			result[key] = values[0]
-		}
-	}
-	return result
-}
-
-// NormalizeHost normalizes a GitHub host.
+// NormalizeHost normalizes a hostname while preserving a non-default port.
 func NormalizeHost(host string) string {
-	host = strings.TrimSpace(host)
-	host = strings.ToLower(host)
-	return strings.TrimSuffix(host, "/")
+	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.TrimSuffix(host, ".")
+	if parsed, err := url.Parse("//" + host); err == nil && parsed.Hostname() != "" {
+		port := parsed.Port()
+		if port == "443" && parsed.Hostname() == "github.com" {
+			port = ""
+		}
+		if port != "" {
+			return net.JoinHostPort(parsed.Hostname(), port)
+		}
+		if strings.Contains(parsed.Hostname(), ":") {
+			return "[" + parsed.Hostname() + "]"
+		}
+		return parsed.Hostname()
+	}
+	return host
 }
-

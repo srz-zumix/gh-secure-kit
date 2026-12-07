@@ -9,6 +9,8 @@ import (
 	"strings"
 )
 
+const maxInputRecordBytes = 2 << 20
+
 // InputReader reads input from various sources.
 type InputReader interface {
 	Read() ([]InputRecord, error)
@@ -45,7 +47,7 @@ type FileInputReader struct {
 func (r *FileInputReader) Read() ([]InputRecord, error) {
 	file, err := os.Open(r.FilePath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open input file: %w", err)
+		return nil, fmt.Errorf("failed to open input file")
 	}
 	defer file.Close()
 
@@ -56,7 +58,7 @@ func (r *FileInputReader) Read() ([]InputRecord, error) {
 	case ".jsonl":
 		return r.readJSONL(file)
 	default:
-		return nil, fmt.Errorf("unsupported file format: %s", ext)
+		return nil, fmt.Errorf("unsupported input file format")
 	}
 }
 
@@ -67,71 +69,74 @@ func (r *FileInputReader) readJSON(reader io.Reader) ([]InputRecord, error) {
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	var arr []map[string]interface{}
-	if err := json.Unmarshal(data, &arr); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON: %w", err)
+	var rawRecords []json.RawMessage
+	if err := json.Unmarshal(data, &rawRecords); err != nil || rawRecords == nil {
+		return nil, fmt.Errorf("input JSON must be an array")
 	}
-
-	return r.recordsFromMaps(arr)
+	records := make([]InputRecord, 0, len(rawRecords))
+	for i, raw := range rawRecords {
+		var fields map[string]interface{}
+		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+			records = append(records, InputRecord{Index: i + 1, RecordError: "input record must be a JSON object"})
+			continue
+		}
+		records = append(records, r.recordFromMap(i+1, fields))
+	}
+	return r.validateRecords(records)
 }
 
 // readJSONL reads a JSONL file (1 object per line).
 func (r *FileInputReader) readJSONL(reader io.Reader) ([]InputRecord, error) {
 	scanner := bufio.NewScanner(reader)
-	var arr []map[string]interface{}
-	lineNum := 0
+	scanner.Buffer(make([]byte, 64*1024), maxInputRecordBytes)
+	var records []InputRecord
+	recordNum := 0
 
 	for scanner.Scan() {
-		lineNum++
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
 			continue
 		}
-
+		recordNum++
 		var obj map[string]interface{}
 		if err := json.Unmarshal([]byte(line), &obj); err != nil {
-			return nil, fmt.Errorf("failed to parse JSONL line %d: %w", lineNum, err)
+			records = append(records, InputRecord{Index: recordNum, RecordError: "input record is not valid JSON"})
+			continue
 		}
-		arr = append(arr, obj)
+		if obj == nil {
+			records = append(records, InputRecord{Index: recordNum, RecordError: "input record must be a JSON object"})
+			continue
+		}
+		records = append(records, r.recordFromMap(recordNum, obj))
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read JSONL: %w", err)
+		return nil, fmt.Errorf("failed to read input file")
 	}
 
-	return r.recordsFromMaps(arr)
+	return r.validateRecords(records)
 }
 
-// recordsFromMaps converts a list of maps to InputRecords.
-func (r *FileInputReader) recordsFromMaps(maps []map[string]interface{}) ([]InputRecord, error) {
-	if len(maps) == 0 {
-		return nil, fmt.Errorf("input file is empty")
-	}
-
+func (r *FileInputReader) recordFromMap(index int, fields map[string]interface{}) InputRecord {
 	urlColumn := r.URLColumn
 	if urlColumn == "" {
 		urlColumn = "url"
 	}
-
-	var records []InputRecord
-	for i, obj := range maps {
-		urlVal, ok := obj[urlColumn]
-		if !ok {
-			return nil, fmt.Errorf("input record %d missing URL field %q", i+1, urlColumn)
-		}
-
-		urlStr, ok := urlVal.(string)
-		if !ok {
-			return nil, fmt.Errorf("input record %d URL field is not a string", i+1)
-		}
-
-		records = append(records, InputRecord{
-			Index:  i + 1,
-			URL:    urlStr,
-			Fields: obj,
-		})
+	urlValue, ok := fields[urlColumn]
+	if !ok {
+		return InputRecord{Index: index, Fields: fields, RecordError: "input record is missing the URL field"}
 	}
+	urlString, ok := urlValue.(string)
+	if !ok || urlString == "" {
+		return InputRecord{Index: index, Fields: fields, RecordError: "input record URL field must be a non-empty string"}
+	}
+	return InputRecord{Index: index, URL: urlString, Fields: fields}
+}
 
+func (r *FileInputReader) validateRecords(records []InputRecord) ([]InputRecord, error) {
+	if len(records) == 0 {
+		return nil, fmt.Errorf("input file is empty")
+	}
 	return records, nil
 }
 

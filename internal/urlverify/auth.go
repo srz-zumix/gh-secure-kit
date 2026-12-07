@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/auth"
 )
 
 // HostAuth represents authentication information for a GitHub host.
@@ -18,6 +20,9 @@ type HostAuth struct {
 // If account is specified, it uses that account; otherwise, it uses the default active account.
 func GetHostAuth(ctx context.Context, host string, account string) (*HostAuth, error) {
 	host = NormalizeHost(host)
+	if !IsKnownHost(host, auth.KnownHosts()) {
+		return nil, fmt.Errorf("host is not configured in gh authentication")
+	}
 
 	var args []string
 	args = append(args, "auth", "token")
@@ -29,18 +34,30 @@ func GetHostAuth(ctx context.Context, host string, account string) (*HostAuth, e
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	output, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get auth token for %s: %w", host, err)
+		return nil, fmt.Errorf("failed to get authentication for configured host")
 	}
 
 	token := strings.TrimSpace(string(output))
 	if token == "" {
-		return nil, fmt.Errorf("no auth token available for %s", host)
+		return nil, fmt.Errorf("no authentication token available for configured host")
 	}
 
 	return &HostAuth{
 		Host:  host,
 		Token: token,
+		User:  account,
 	}, nil
+}
+
+// IsKnownHost reports whether host appears in gh's configured host inventory.
+func IsKnownHost(host string, hosts []string) bool {
+	host = NormalizeHost(host)
+	for _, known := range hosts {
+		if NormalizeHost(known) == host {
+			return true
+		}
+	}
+	return false
 }
 
 // GetDefaultHost returns the default GitHub host.
@@ -70,7 +87,5 @@ func IsValidGitHubHost(ctx context.Context, host string) bool {
 		return true
 	}
 
-	// For other hosts, check if they have authentication configured
-	_, err := GetHostAuth(ctx, host, "")
-	return err == nil
+	return IsKnownHost(host, auth.KnownHosts())
 }

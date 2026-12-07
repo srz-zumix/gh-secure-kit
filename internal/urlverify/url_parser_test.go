@@ -177,3 +177,41 @@ func TestNormalizeHost(t *testing.T) {
 		})
 	}
 }
+
+func TestParseURLRejectsInvalidAnchorsAndEncodedSeparators(t *testing.T) {
+	tests := []string{
+		"https://github.com/owner/repo/blob/main/file.txt#L0",
+		"https://github.com/owner/repo/blob/main/file.txt#L20-L10",
+		"https://github.com/owner/repo/blob/main/file.txt#L999999999999999999999",
+		"https://github.com/owner/repo/blob/main/file.txt#not-a-line",
+		"https://github.com/owner/repo/blob/main%2Fbranch/file.txt",
+		"https://github.com//owner/repo/blob/main/file.txt",
+	}
+	for _, rawURL := range tests {
+		t.Run(rawURL, func(t *testing.T) {
+			if _, err := ParseURL(rawURL); err == nil {
+				t.Fatalf("ParseURL(%q) unexpectedly succeeded", rawURL)
+			}
+		})
+	}
+}
+
+func TestParseURLPreservesNonDefaultPort(t *testing.T) {
+	parsed, err := ParseURL("https://ghe.example.test:8443/owner/repo/blob/main/file.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Host != "ghe.example.test:8443" {
+		t.Fatalf("Host = %q, want configured host and port", parsed.Host)
+	}
+}
+
+func TestParseURLRetainsExplicitSingleLineRange(t *testing.T) {
+	parsed, err := ParseURL("https://github.com/owner/repo/blob/main/file.txt#L7-L7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !parsed.LineRange || parsed.StartLine != 7 || parsed.EndLine != 7 {
+		t.Fatalf("line range = %+v, want explicit L7-L7", parsed)
+	}
+}

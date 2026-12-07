@@ -119,9 +119,30 @@ func TestFileInputReader_MissingURLColumn(t *testing.T) {
 		URLColumn: "url",
 	}
 
-	_, err := reader.Read()
-	if err == nil {
-		t.Fatal("expected error for missing URL column")
+	records, err := reader.Read()
+	if err != nil {
+		t.Fatalf("Read() failed: %v", err)
+	}
+	if len(records) != 1 || records[0].RecordError == "" {
+		t.Fatalf("missing URL should be retained as a per-record error: %+v", records)
+	}
+}
+
+func TestFileInputReader_JSONLRetainsMalformedRecord(t *testing.T) {
+	content := `{"url":"https://github.com/owner/repo/blob/main/a.txt"}
+not-json
+{"url":"https://github.com/owner/repo/blob/main/b.txt"}
+`
+	tmpFile := filepath.Join(t.TempDir(), "input.jsonl")
+	if err := os.WriteFile(tmpFile, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	records, err := (&FileInputReader{FilePath: tmpFile, URLColumn: "url"}).Read()
+	if err != nil {
+		t.Fatalf("Read() failed: %v", err)
+	}
+	if len(records) != 3 || records[1].Index != 2 || records[1].RecordError == "" {
+		t.Fatalf("malformed line was not retained at its data record index: %+v", records)
 	}
 }
 

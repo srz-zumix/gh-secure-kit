@@ -1,69 +1,69 @@
 package urlverify
 
 import (
+	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
+
+	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
 )
 
-// Sanitizer handles sanitization of sensitive values in output.
+const redactedValue = "[REDACTED]"
+
+// Sanitizer removes recognized secret values and escapes terminal controls.
 type Sanitizer struct {
-	// tokenPatterns list of regex patterns that match known secrets
 	tokenPatterns []*regexp.Regexp
 }
 
-// NewSanitizer creates a sanitizer with built-in patterns for common tokens.
+// NewSanitizer creates a sanitizer using the local scanner's built-in patterns.
 func NewSanitizer() *Sanitizer {
-	patterns := []*regexp.Regexp{
-		// GitHub classic PAT
-		regexp.MustCompile(`\bghp_[a-zA-Z0-9_]{36}\b`),
-		// GitHub fine-grained PAT
-		regexp.MustCompile(`\bgithub_pat_[a-zA-Z0-9_]{82}\b`),
-		// GitHub server-to-server token
-		regexp.MustCompile(`\bghs_[a-zA-Z0-9_]{36}\b`),
-		// GitHub user access token (OAuth)
-		regexp.MustCompile(`\bghu_[a-zA-Z0-9_]{36}\b`),
-		// Generic high-entropy token (at least 20 chars, alphanumeric+_)
-		regexp.MustCompile(`\b[a-zA-Z0-9_]{40,}\b`),
+	patterns := localscan.BuiltinPatterns()
+	compiled := make([]*regexp.Regexp, 0, len(patterns))
+	for _, pattern := range patterns {
+		compiled = append(compiled, pattern.Regex)
 	}
-
-	return &Sanitizer{tokenPatterns: patterns}
+	return &Sanitizer{tokenPatterns: compiled}
 }
 
-// SanitizeString sanitizes a string by replacing recognized tokens with masks.
+// SanitizeString removes recognized values from a string without retaining a token prefix or suffix.
 func (s *Sanitizer) SanitizeString(text string) string {
 	if text == "" {
 		return text
 	}
+	result := s.sanitizePlain(text)
+	if result != text {
+		return escapeControls(result)
+	}
 
+	encoded := text
+	for range 8 {
+		decoded, err := url.PathUnescape(encoded)
+		if err != nil {
+			decoded, err = url.QueryUnescape(encoded)
+		}
+		if err != nil || decoded == encoded {
+			break
+		}
+		if s.sanitizePlain(decoded) != decoded {
+			return redactedValue
+		}
+		encoded = decoded
+	}
+	return escapeControls(result)
+}
+
+func (s *Sanitizer) sanitizePlain(text string) string {
 	result := text
 	for _, pattern := range s.tokenPatterns {
-		result = pattern.ReplaceAllStringFunc(result, func(match string) string {
-			return maskSecret(match)
-		})
+		result = pattern.ReplaceAllString(result, redactedValue)
 	}
-
 	return result
 }
 
-// SanitizeValue sanitizes a single value (string or other types).
+// SanitizeValue recursively sanitizes JSON-compatible values.
 func (s *Sanitizer) SanitizeValue(value interface{}) interface{} {
-	if str, ok := value.(string); ok {
-		return s.SanitizeString(str)
-	}
-	return value
-}
-
-// SanitizeMap recursively sanitizes string values in a map.
-func (s *Sanitizer) SanitizeMap(m map[string]interface{}) map[string]interface{} {
-	result := make(map[string]interface{})
-	for k, v := range m {
-		result[k] = s.sanitizeValue(v)
-	}
-	return result
-}
-
-// sanitizeValue recursively sanitizes values.
-func (s *Sanitizer) sanitizeValue(value interface{}) interface{} {
 	switch v := value.(type) {
 	case string:
 		return s.SanitizeString(v)
@@ -72,7 +72,7 @@ func (s *Sanitizer) sanitizeValue(value interface{}) interface{} {
 	case []interface{}:
 		result := make([]interface{}, len(v))
 		for i, item := range v {
-			result[i] = s.sanitizeValue(item)
+			result[i] = s.SanitizeValue(item)
 		}
 		return result
 	default:
@@ -80,10 +80,38 @@ func (s *Sanitizer) sanitizeValue(value interface{}) interface{} {
 	}
 }
 
-// maskSecret masks a secret value, keeping first and last 4 chars.
-func maskSecret(value string) string {
-	if len(value) <= 8 {
-		return strings.Repeat("*", len(value))
+// SanitizeMap sanitizes both keys and values and avoids collisions after sanitization.
+func (s *Sanitizer) SanitizeMap(input map[string]interface{}) map[string]interface{} {
+	result := make(map[string]interface{}, len(input))
+	collisions := make(map[string]bool, len(input))
+	for key, value := range input {
+		safeKey := s.SanitizeString(key)
+		safeValue := s.SanitizeValue(value)
+		if _, exists := result[safeKey]; exists {
+			collisions[safeKey] = true
+			result[safeKey] = redactedValue
+			continue
+		}
+		result[safeKey] = safeValue
 	}
-	return value[:4] + strings.Repeat("*", len(value)-8) + value[len(value)-4:]
+	for key := range collisions {
+		result[key] = redactedValue
+	}
+	return result
+}
+
+func escapeControls(value string) string {
+	var result strings.Builder
+	for _, r := range value {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			if r <= 0xffff {
+				fmt.Fprintf(&result, "\\u%04x", r)
+			} else {
+				fmt.Fprintf(&result, "\\U%08x", r)
+			}
+			continue
+		}
+		result.WriteRune(r)
+	}
+	return result.String()
 }

@@ -1,71 +1,83 @@
 package urlverify
 
 import (
-	"testing"
+	"encoding/json"
+	"fmt"
+	"net/url"
 	"strings"
+	"testing"
 )
 
-func TestSanitizer_SanitizeString(t *testing.T) {
-	s := NewSanitizer()
-
-	tests := []struct {
-		name     string
-		input    string
-		shouldMask bool
-	}{
-		{
-			name:     "GitHub classic PAT - too short to match",
-			input:    "token: ghp_abcd",
-			shouldMask: false,
-		},
-		{
-			name:     "empty string",
-			input:    "",
-			shouldMask: false,
-		},
-		{
-			name:     "no secrets",
-			input:    "this is a normal string",
-			shouldMask: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := s.SanitizeString(tt.input)
-			if tt.shouldMask {
-				if !strings.Contains(got, "*") {
-					t.Errorf("expected masked output with *, got: %s", got)
-				}
-			}
-			if tt.input == "" && got != "" {
-				t.Errorf("empty input should produce empty output")
-			}
-		})
-	}
+func testGitHubToken() string {
+	return "ghp_" + strings.Repeat("a", 36)
 }
 
-func TestSanitizer_MaskSecret(t *testing.T) {
+func TestSanitizerSanitizeString(t *testing.T) {
+	sanitizer := NewSanitizer()
+	token := testGitHubToken()
+	encoded := strings.ReplaceAll(url.QueryEscape(token), "_", "%5F")
+
 	tests := []struct {
 		name  string
-		value string
+		input string
 		want  string
 	}{
-		{"short", "abc", "***"},
-		{"exactly 8", "abcdefgh", "********"},
-		{"9 chars", "abcdefghi", "abcd*fghi"},
-		{"12 chars", "abcdefghijkl", "abcd****ijkl"},
-		{"16 chars", "abcdefghijklmnop", "abcd********mnop"},
+		{name: "recognized token fully redacted", input: "token=" + token, want: "token=[REDACTED]"},
+		{name: "encoded token hides containing value", input: "/blob/" + encoded, want: "[REDACTED]"},
+		{name: "normal input retained", input: "ordinary-value", want: "ordinary-value"},
+		{name: "terminal controls escaped", input: "line\nnext\x1b", want: `line\u000anext\u001b`},
+		{name: "empty string", input: "", want: ""},
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := maskSecret(tt.value)
-			if got != tt.want {
-				t.Errorf("maskSecret(%q) = %q, want %q", tt.value, got, tt.want)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := sanitizer.SanitizeString(test.input); got != test.want {
+				t.Errorf("SanitizeString() = %q, want %q", got, test.want)
 			}
 		})
 	}
 }
 
+func TestSanitizerSanitizeMapRedactsKeysAndNestedValues(t *testing.T) {
+	sanitizer := NewSanitizer()
+	token := testGitHubToken()
+	input := map[string]interface{}{
+		"key-" + token: []interface{}{
+			map[string]interface{}{"value": "prefix " + token},
+		},
+		"line\nbreak": "safe",
+	}
+	got := sanitizer.SanitizeMap(input)
+	if _, ok := got["key-[REDACTED]"]; !ok {
+		t.Fatalf("secret key was not sanitized: %#v", got)
+	}
+	if got["line\\u000abreak"] != "safe" {
+		t.Fatalf("control in key was not escaped: %#v", got)
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), token) {
+		t.Fatalf("serialized sanitized value contains the token")
+	}
+}
 
+func TestSanitizerSanitizedKeyCollisionIsRedacted(t *testing.T) {
+	sanitizer := NewSanitizer()
+	token := testGitHubToken()
+	got := sanitizer.SanitizeMap(map[string]interface{}{
+		"key-" + token:   "first",
+		"key-[REDACTED]": "second",
+	})
+	if got["key-[REDACTED]"] != redactedValue {
+		t.Fatalf("collision value = %#v, want redacted", got["key-[REDACTED]"])
+	}
+}
+
+func TestSanitizerRecognizesConfiguredBuiltinPatterns(t *testing.T) {
+	s := NewSanitizer()
+	value := fmt.Sprintf("gho_%s", strings.Repeat("b", 36))
+	if got := s.SanitizeString(value); got != redactedValue {
+		t.Fatalf("OAuth token was not fully redacted: %q", got)
+	}
+}

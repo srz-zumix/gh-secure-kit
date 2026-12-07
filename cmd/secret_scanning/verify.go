@@ -9,8 +9,7 @@ import (
 func NewVerifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify",
-		Short: "Verify file URLs and Secret Scanning alert URLs for secrets",
-		Long:  "Verify GitHub file URLs (blob) and Secret Scanning alert URLs to detect and optionally verify secrets contained within them. URLs can be provided directly or via JSON/JSONL input files.",
+		Short: "Scan GitHub blob and Secret Scanning alert URLs",
 	}
 	cmd.AddCommand(verifycmd.NewCheckCmd())
 	return cmd
