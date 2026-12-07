@@ -23,7 +23,7 @@ var ErrLocalContentMissing = errors.New("the requested content is missing from t
 // diagnostic for unsupported repository features.
 func wrapGitOpenError(repoPath string, err error) error {
 	if errors.Is(err, git.ErrRepositoryNotExists) {
-		return fmt.Errorf("%w: no git repository at %q", ErrLocalContentMissing, repoPath)
+		return fmt.Errorf("%w: no git repository at %q: %w", ErrLocalContentMissing, repoPath, err)
 	}
 	if errors.Is(err, git.ErrUnknownExtension) {
 		return fmt.Errorf("failed to open git repository at %q: this version of gh-secure-kit cannot read repositories declaring extensions (e.g. extensions.objectformat); use a compatible repository: %w", repoPath, err)
