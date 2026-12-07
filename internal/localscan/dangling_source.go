@@ -387,7 +387,7 @@ func (s *DanglingSource) openLocalRepo() (*git.Repository, error) {
 	// worktree's commondir metadata to read fetched commits.
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{EnableDotGitCommonDir: true})
 	if err != nil {
-		return nil, fmt.Errorf("failed to open the git repository at %q: %w", dir, err)
+		return nil, wrapGitOpenError(dir, err)
 	}
 	s.localRepo = repo
 	return repo, nil

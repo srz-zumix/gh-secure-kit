@@ -108,7 +108,7 @@ func (s *APISource) resolveRepository() (repository.Repository, error) {
 func repositoryFromPath(path string) (repository.Repository, error) {
 	repo, err := git.PlainOpenWithOptions(path, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
-		return repository.Repository{}, fmt.Errorf("failed to open the git repository at %q: %w", path, err)
+		return repository.Repository{}, wrapGitOpenError(path, err)
 	}
 	remotes, err := repo.Remotes()
 	if err != nil {

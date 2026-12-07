@@ -19,6 +19,18 @@ import (
 // source.
 var ErrLocalContentMissing = errors.New("the requested content is missing from the local repository")
 
+// wrapGitOpenError wraps errors from git.PlainOpenWithOptions with a helpful
+// diagnostic for unsupported repository features.
+func wrapGitOpenError(repoPath string, err error) error {
+	if errors.Is(err, git.ErrRepositoryNotExists) {
+		return fmt.Errorf("%w: no git repository at %q: %w", ErrLocalContentMissing, repoPath, err)
+	}
+	if errors.Is(err, git.ErrUnknownExtension) {
+		return fmt.Errorf("failed to open git repository at %q: this version of gh-secure-kit cannot read repositories declaring extensions (e.g. extensions.objectformat); use a compatible repository: %w", repoPath, err)
+	}
+	return fmt.Errorf("failed to open git repository at %q: %w", repoPath, err)
+}
+
 // GitSource produces fragments from a local git repository according to the
 // selected Target mode.
 type GitSource struct {
@@ -37,10 +49,7 @@ func (s *GitSource) Fragments() ([]Fragment, error) {
 	}
 	repo, err := git.PlainOpenWithOptions(s.Target.RepoPath, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
-		if errors.Is(err, git.ErrRepositoryNotExists) {
-			return nil, fmt.Errorf("%w: no git repository at %q", ErrLocalContentMissing, s.Target.RepoPath)
-		}
-		return nil, fmt.Errorf("failed to open git repository at %q: %w", s.Target.RepoPath, err)
+		return nil, wrapGitOpenError(s.Target.RepoPath, err)
 	}
 
 	switch s.Target.Mode {
