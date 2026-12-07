@@ -98,7 +98,7 @@ func ResolveHookNames(names []string) ([]string, error) {
 func HooksDir(repoPath string) (string, error) {
 	repo, err := git.PlainOpenWithOptions(repoPath, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
-		return "", fmt.Errorf("failed to open git repository at %q: %w", repoPath, err)
+		return "", wrapGitOpenError(repoPath, err)
 	}
 	worktree, err := repo.Worktree()
 	if err != nil {
