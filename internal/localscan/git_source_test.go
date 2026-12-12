@@ -55,6 +55,37 @@ func commitFile(t *testing.T, repo *git.Repository, dir, name, content, message 
 	}
 }
 
+func TestGitSourceFindsChangedKeyContainer(t *testing.T) {
+	repo, dir := newTestRepo(t)
+	commitFile(t, repo, dir, "notes.txt", "first commit\n", "initial")
+	const jks = "\xfe\xed\xfe\xed\x00\x00\x00\x02"
+	commitFile(t, repo, dir, "identity.jks", jks, "add fixture container")
+	head, err := repo.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := repo.CommitObject(head.Hash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	frags, err := fragmentsForCommit(commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Scan(stubSource{frags: frags}, s)
+	if err != nil || len(got) != 1 || got[0].PatternID != jksFile || got[0].File != "identity.jks" || got[0].Commit != head.Hash().String() {
+		t.Fatalf("unexpected git key scan: %d findings, error %v", len(got), err)
+	}
+	want := plumbing.ComputeHash(plumbing.BlobObject, []byte(jks)).String()
+	if got[0].FingerprintValue(true) != want || got[0].FingerprintValue(false) != want {
+		t.Fatal("key container fingerprint was not based on the Git blob SHA")
+	}
+}
+
 func TestGitSourceUnpushedOnlyScansUnpushedCommits(t *testing.T) {
 	repo, dir := newTestRepo(t)
 

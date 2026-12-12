@@ -15,14 +15,14 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
+	"github.com/go-git/go-git/v5/plumbing"
 )
 
 const (
 	maxAPIResponseBytes    = 2 << 20
-	maxFileBytes           = 1 << 20
+	maxFileBytes           = 8 << 20
 	maxTagDepth            = 8
 	maxFileCacheBytes      = 16 << 20
 	alertLocationsPageSize = 100
@@ -32,15 +32,32 @@ const (
 var objectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 var commitIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 var errUnsupportedContent = errors.New("repository content is unsupported")
+var errFileTooLarge = fmt.Errorf("%w: file exceeds the supported size limit", errUnsupportedContent)
+var errAPIResponseTooLarge = errors.New("GitHub API response exceeds the supported size limit")
 var errAmbiguousRef = errors.New("repository ref is ambiguous")
 var errAlertLocationLimit = errors.New("alert location page limit exceeded")
 
 // GitHubAPI retrieves repository content and Secret Scanning alert metadata from one fixed host.
 type GitHubAPI interface {
+	GetRepository(ctx context.Context, owner, repo string) (bool, int, error)
 	ResolveCommit(ctx context.Context, owner, repo, ref string) (string, bool, int, error)
 	GetFileContent(ctx context.Context, owner, repo, commitSHA, path string) ([]byte, int, error)
 	GetSecretScanningAlert(ctx context.Context, owner, repo string, number int) (AlertMetadata, int, error)
 	ListSecretScanningAlertLocations(ctx context.Context, owner, repo string, number int) ([]AlertLocation, int, error)
+}
+
+func (a *githubAPI) GetRepository(ctx context.Context, owner, repo string) (bool, int, error) {
+	var response *struct {
+		Archived *bool `json:"archived"`
+	}
+	code, err := a.getJSON(ctx, []string{"repos", owner, repo}, nil, &response)
+	if err != nil {
+		return false, code, err
+	}
+	if response == nil || response.Archived == nil {
+		return false, code, fmt.Errorf("GitHub repository response is invalid")
+	}
+	return *response.Archived, code, nil
 }
 
 // APIError contains only safe status metadata, never a response body.
@@ -48,6 +65,14 @@ type APIError struct {
 	StatusCode  int
 	RateLimited bool
 }
+
+type stageError struct {
+	stage string
+	err   error
+}
+
+func (e *stageError) Error() string { return e.err.Error() }
+func (e *stageError) Unwrap() error { return e.err }
 
 func (e *APIError) Error() string {
 	if e.RateLimited {
@@ -136,7 +161,7 @@ func (a *githubAPI) ResolveCommit(ctx context.Context, owner, repo, ref string) 
 
 	branch, found, code, err := a.readRef(ctx, owner, repo, "heads", ref)
 	if err != nil {
-		return "", false, code, err
+		return "", false, code, &stageError{stage: "branch_ref", err: err}
 	}
 	if found {
 		resolutions = append(resolutions, resolution{sha: branch, found: true, code: code})
@@ -144,7 +169,7 @@ func (a *githubAPI) ResolveCommit(ctx context.Context, owner, repo, ref string) 
 
 	tag, found, code, err := a.readRef(ctx, owner, repo, "tags", ref)
 	if err != nil {
-		return "", false, code, err
+		return "", false, code, &stageError{stage: "tag_ref", err: err}
 	}
 	if found {
 		resolutions = append(resolutions, resolution{sha: tag, found: true, code: code})
@@ -158,11 +183,11 @@ func (a *githubAPI) ResolveCommit(ctx context.Context, owner, repo, ref string) 
 		if err == nil && commitIDPattern.MatchString(commit.SHA) {
 			resolutions = append(resolutions, resolution{sha: commit.SHA, found: true, code: code})
 		} else if err == nil {
-			return "", false, code, fmt.Errorf("GitHub API response did not contain a valid commit ID")
+			return "", false, code, &stageError{stage: "commit", err: fmt.Errorf("GitHub API response did not contain a valid commit ID")}
 		} else if err != nil {
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
-				return "", false, code, err
+				return "", false, code, &stageError{stage: "commit", err: err}
 			}
 		}
 	}
@@ -317,36 +342,74 @@ func (a *githubAPI) fetchFile(ctx context.Context, owner, repo, commitSHA, path 
 		Encoding string `json:"encoding"`
 		Size     int64  `json:"size"`
 		Content  string `json:"content"`
+		SHA      string `json:"sha"`
 	}
-	code, err := a.getJSON(ctx, []string{"repos", owner, repo, "contents", path}, query, &content)
+	segments := []string{"repos", owner, repo, "contents", path}
+	code, err := a.getJSON(ctx, segments, query, &content)
 	if err != nil {
 		return nil, code, err
 	}
-	if content.Type != "file" || content.Encoding != "base64" {
+	if content.Type != "file" {
 		return nil, code, fmt.Errorf("%w: content is not a regular file", errUnsupportedContent)
 	}
-	if content.Size < 0 || content.Size > maxFileBytes {
-		return nil, code, fmt.Errorf("%w: file exceeds the supported size limit", errUnsupportedContent)
+	if content.Size < 0 {
+		return nil, code, fmt.Errorf("%w: file size is invalid", errUnsupportedContent)
 	}
-	encoded := strings.NewReplacer("\n", "", "\r", "").Replace(content.Content)
-	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || int64(len(data)) != content.Size {
+	if content.Size > maxFileBytes {
+		return nil, code, errFileTooLarge
+	}
+
+	var data []byte
+	switch content.Encoding {
+	case "base64":
+		encoded := strings.NewReplacer("\n", "", "\r", "").Replace(content.Content)
+		data, err = base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return nil, code, fmt.Errorf("%w: file content is incomplete or invalid", errUnsupportedContent)
+		}
+	case "none":
+		if content.Content != "" || !commitIDPattern.MatchString(content.SHA) {
+			return nil, code, fmt.Errorf("%w: file metadata is invalid", errUnsupportedContent)
+		}
+		data, code, err = a.getBytes(ctx, segments, query, "application/vnd.github.raw+json", maxFileBytes)
+		if errors.Is(err, errAPIResponseTooLarge) {
+			return nil, code, errFileTooLarge
+		}
+		if err != nil {
+			return nil, code, err
+		}
+		// GitHub's blob SHA is a Git object ID, not a general-purpose content fingerprint.
+		if !strings.EqualFold(plumbing.ComputeHash(plumbing.BlobObject, data).String(), content.SHA) {
+			return nil, code, fmt.Errorf("%w: file content does not match its blob", errUnsupportedContent)
+		}
+	default:
+		return nil, code, fmt.Errorf("%w: file content encoding is unsupported", errUnsupportedContent)
+	}
+	if int64(len(data)) != content.Size {
 		return nil, code, fmt.Errorf("%w: file content is incomplete or invalid", errUnsupportedContent)
 	}
-	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return nil, code, fmt.Errorf("%w: file is binary", errUnsupportedContent)
-	}
 	firstLine, _, _ := bytes.Cut(data, []byte{'\n'})
-	if strings.TrimSuffix(string(firstLine), "\r") == "version https://git-lfs.github.com/spec/v1" {
+	if bytes.Equal(bytes.TrimSuffix(firstLine, []byte{'\r'}), []byte("version https://git-lfs.github.com/spec/v1")) {
 		return nil, code, fmt.Errorf("%w: Git LFS pointer", errUnsupportedContent)
 	}
 	return data, code, nil
 }
 
 func (a *githubAPI) getJSON(ctx context.Context, segments []string, query url.Values, target any) (int, error) {
+	body, code, err := a.getBytes(ctx, segments, query, "application/vnd.github+json", maxAPIResponseBytes)
+	if err != nil {
+		return code, err
+	}
+	if err := json.Unmarshal(body, target); err != nil {
+		return code, fmt.Errorf("GitHub API response is invalid")
+	}
+	return code, nil
+}
+
+func (a *githubAPI) getBytes(ctx context.Context, segments []string, query url.Values, accept string, limit int64) ([]byte, int, error) {
 	path, err := apiPath(a.apiPath, segments)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	u := &url.URL{Scheme: "https", Host: a.apiHost, Path: path}
 	if query != nil {
@@ -354,33 +417,30 @@ func (a *githubAPI) getJSON(ctx context.Context, segments []string, query url.Va
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create GitHub API request")
+		return nil, 0, fmt.Errorf("failed to create GitHub API request")
 	}
 	req.Header.Set("Authorization", "Bearer "+a.token)
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	resp, err := a.client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("GitHub API request failed")
+		return nil, 0, fmt.Errorf("GitHub API request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		limited := resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode == http.StatusForbidden &&
 				(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""))
-		return resp.StatusCode, &APIError{StatusCode: resp.StatusCode, RateLimited: limited}
+		return nil, resp.StatusCode, &APIError{StatusCode: resp.StatusCode, RateLimited: limited}
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAPIResponseBytes+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return resp.StatusCode, fmt.Errorf("GitHub API response could not be read")
+		return nil, resp.StatusCode, fmt.Errorf("GitHub API response could not be read")
 	}
-	if len(body) > maxAPIResponseBytes {
-		return resp.StatusCode, fmt.Errorf("GitHub API response exceeds the supported size limit")
+	if int64(len(body)) > limit {
+		return nil, resp.StatusCode, errAPIResponseTooLarge
 	}
-	if err := json.Unmarshal(body, target); err != nil {
-		return resp.StatusCode, fmt.Errorf("GitHub API response is invalid")
-	}
-	return resp.StatusCode, nil
+	return body, resp.StatusCode, nil
 }
 
 func apiPath(base string, segments []string) (string, error) {

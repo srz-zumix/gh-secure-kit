@@ -1,6 +1,7 @@
 package urlverify
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -15,6 +16,7 @@ const redactedValue = "[REDACTED]"
 // Sanitizer removes recognized secret values and escapes terminal controls.
 type Sanitizer struct {
 	tokenPatterns []*regexp.Regexp
+	scanner       *localscan.Scanner
 }
 
 // NewSanitizer creates a sanitizer using the local scanner's built-in patterns.
@@ -22,7 +24,9 @@ func NewSanitizer() *Sanitizer {
 	patterns := localscan.BuiltinPatterns()
 	compiled := make([]*regexp.Regexp, 0, len(patterns))
 	for _, pattern := range patterns {
-		compiled = append(compiled, pattern.Regex)
+		if pattern.Regex != nil {
+			compiled = append(compiled, pattern.Regex)
+		}
 	}
 	return &Sanitizer{tokenPatterns: compiled}
 }
@@ -33,9 +37,6 @@ func (s *Sanitizer) SanitizeString(text string) string {
 		return text
 	}
 	result := s.sanitizePlain(text)
-	if result != text {
-		return escapeControls(result)
-	}
 
 	encoded := text
 	for range 8 {
@@ -55,9 +56,18 @@ func (s *Sanitizer) SanitizeString(text string) string {
 }
 
 func (s *Sanitizer) sanitizePlain(text string) string {
+	if localscan.ContainsCompletePrivateKey(text) || localscan.ContainsCurlCredential(text) || localscan.ContainsURLQueryCredential(text) {
+		return redactedValue
+	}
 	result := text
 	for _, pattern := range s.tokenPatterns {
+		if match := pattern.FindString(result); strings.HasPrefix(match, "-----BEGIN ") {
+			return redactedValue
+		}
 		result = pattern.ReplaceAllString(result, redactedValue)
+	}
+	if localscan.ContainsGenericSecret(result) {
+		return redactedValue
 	}
 	return result
 }
@@ -66,7 +76,11 @@ func (s *Sanitizer) sanitizePlain(text string) string {
 func (s *Sanitizer) SanitizeValue(value interface{}) interface{} {
 	switch v := value.(type) {
 	case string:
-		return s.SanitizeString(v)
+		safe := s.SanitizeString(v)
+		if s.scanner != nil && s.scanner.ContainsDecodedSecret(safe) {
+			return redactedValue
+		}
+		return safe
 	case map[string]interface{}:
 		return s.SanitizeMap(v)
 	case []interface{}:
@@ -87,6 +101,16 @@ func (s *Sanitizer) SanitizeMap(input map[string]interface{}) map[string]interfa
 	for key, value := range input {
 		safeKey := s.SanitizeString(key)
 		safeValue := s.SanitizeValue(value)
+		switch scalar := value.(type) {
+		case string:
+			if localscan.ContainsKeyedCredential(key, scalar) || localscan.ContainsGenericSecret(`"`+key+`": "`+scalar+`"`) {
+				safeValue = redactedValue
+			}
+		case json.Number, float64, float32, int, int64, uint64:
+			if localscan.ContainsKeyedCredential(key, fmt.Sprint(scalar)) {
+				safeValue = redactedValue
+			}
+		}
 		if _, exists := result[safeKey]; exists {
 			collisions[safeKey] = true
 			result[safeKey] = redactedValue

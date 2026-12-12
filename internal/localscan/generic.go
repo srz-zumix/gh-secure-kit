@@ -1,0 +1,257 @@
+package localscan
+
+import (
+	"regexp"
+	"strings"
+)
+
+const GenericAPIKey = "generic_api_key"
+
+const (
+	maxGenericValueLength = 1024
+	maxGenericSafetyBytes = 4096
+)
+
+var (
+	genericKeywords       = []string{"key", "api", "token", "secret", "password", "passwd", "passphrase", "pwd", "auth", "credential", "client", "access"}
+	sensitiveNames        = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
+	genericStopWords      = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
+	identifierClean       = strings.NewReplacer("_", "", "-", "", ".", "")
+	assignment            = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*(["']?)([A-Za-z0-9+/=_\-.~]+)`)
+	literalAssignment     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+)`)
+	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
+	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
+	element               = regexp.MustCompile(`<([A-Za-z_][A-Za-z0-9_.-]*)>[ \t]*([A-Za-z0-9+/=_\-.~]+)[ \t]*</([A-Za-z_][A-Za-z0-9_.-]*)>`)
+	confluenceParam       = regexp.MustCompile(`<ac:parameter[ \t]+ac:name=(?:"([A-Za-z_][A-Za-z0-9_.-]*)"|'([A-Za-z_][A-Za-z0-9_.-]*)')[ \t]*>[ \t\r\n]*([A-Za-z0-9+/=_\-.~]+)[ \t\r\n]*</ac:parameter>`)
+)
+
+type valueSpan struct {
+	start, end int
+	key        string
+	query      bool
+}
+
+func keyedValue(key, value string) string {
+	if key != "" && !strings.ContainsAny(key, "\r\n\"'") && !strings.ContainsAny(value, "\"'") {
+		return `"` + key + `": "` + strings.TrimSpace(value) + `"`
+	}
+	return value
+}
+
+// ContainsGenericSecret also covers contextual secrets in copied report input.
+func ContainsGenericSecret(text string) bool {
+	return containsContextualSecret(text, false)
+}
+
+func containsContextualSecret(text string, keyedOnly bool) bool {
+	s := Scanner{}
+	for _, span := range contextualValues(text) {
+		value := text[span.start:span.end]
+		if span.query {
+			if literalQueryCredential(value) {
+				return true
+			}
+			continue
+		}
+		if credentialKey(span.key) {
+			if literalCredential(value) {
+				return true
+			}
+		} else if !keyedOnly && s.acceptsGeneric(Pattern{}, span.key, value) {
+			return true
+		}
+	}
+	return false
+}
+
+func contextualValues(content string) []valueSpan {
+	urls, values := urlQueryValues(content)
+	return append(values, contextualAssignments(content, urls)...)
+}
+
+func contextualAssignments(content string, urls []valueSpan) []valueSpan {
+	// Compile the context regexes only against content with a candidate keyword.
+	if !containsAnyKeyword(content, genericKeywords) {
+		return nil
+	}
+	var values []valueSpan
+	inURL := func(offset int) bool {
+		return overlapsSortedValues(urls, offset, offset+1)
+	}
+	for _, m := range literalAssignment.FindAllStringSubmatchIndex(content, -1) {
+		key := content[m[2]:m[3]]
+		if inURL(m[2]) || !credentialKey(key) || m[2] > 0 && !strings.ContainsRune(" \t\r\n\"'`{[,;(", rune(content[m[2]-1])) {
+			continue
+		}
+		start, end := m[4], m[5]
+		if end < len(content) && !strings.ContainsRune(" \t\r\n,;}]#>`", rune(content[end])) &&
+			!strings.HasPrefix(content[end:], "/>") {
+			continue
+		}
+		if content[start] == '"' || content[start] == '\'' {
+			start, end = start+1, end-1
+		} else if content[start] == '#' {
+			continue
+		}
+		values = append(values, valueSpan{start: start, end: end, key: key})
+	}
+	for _, m := range assignment.FindAllStringSubmatchIndex(content, -1) {
+		start, end := m[6], m[7]
+		key := content[m[2]:m[3]]
+		if inURL(m[2]) || credentialKey(key) {
+			continue
+		}
+		if m[4] != m[5] {
+			if end == len(content) || content[end] != content[m[4]] {
+				continue
+			}
+		} else if end < len(content) && !strings.ContainsRune(" \t\r\n,;}]#>\"'", rune(content[end])) {
+			continue
+		}
+		if genericName(key, content[start:end]) {
+			values = append(values, valueSpan{start: start, end: end, key: key})
+		}
+	}
+	for _, m := range element.FindAllStringSubmatchIndex(content, -1) {
+		if content[m[2]:m[3]] == content[m[6]:m[7]] && genericName(content[m[2]:m[3]], content[m[4]:m[5]]) {
+			values = append(values, valueSpan{start: m[4], end: m[5], key: content[m[2]:m[3]]})
+		}
+	}
+	if strings.Contains(content, "<ac:parameter") {
+		for _, m := range confluenceParam.FindAllStringSubmatchIndex(content, -1) {
+			start, end := m[2], m[3]
+			if start < 0 {
+				start, end = m[4], m[5]
+			}
+			key := content[start:end]
+			if genericName(key, content[m[6]:m[7]]) {
+				values = append(values, valueSpan{start: m[6], end: m[7], key: key})
+			}
+		}
+	}
+	return values
+}
+
+func credentialKey(key string) bool {
+	dot := strings.LastIndexByte(key, '.')
+	return exactCredentialKey(key) || (dot >= 0 && exactCredentialKey(key[dot+1:]))
+}
+
+func exactCredentialKey(key string) bool {
+	switch identifierClean.Replace(strings.ToLower(key)) {
+	case "password", "passwd", "passphrase", "pwd", "webhooksecret", "githubwebhooksecret",
+		"clientsecret", "apikey", "apitoken", "accesskey", "accesstoken", "refreshtoken", "token", "secret":
+		return true
+	}
+	return false
+}
+
+func credentialPlaceholderValue(value string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "", "example", "sample", "dummy", "test", "changeme", "replace_me", "replace-me", "redacted", "[redacted]":
+		return true
+	}
+	return credentialPlaceholder.MatchString(value) || strings.Trim(value, "*") == "" ||
+		(len(value) >= 4 && strings.Trim(value, "x") == "") ||
+		(strings.HasPrefix(value, "<") && strings.HasSuffix(value, ">"))
+}
+
+func literalCredential(value string) bool {
+	if strings.ContainsAny(value, "\x00`") || dynamicCredential.MatchString(value) {
+		return false
+	}
+	for _, marker := range []string{"${", "$(", "{{", "<%", "%("} {
+		if strings.Contains(value, marker) {
+			return false
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "password", "passwd", "passphrase", "secret", "token", "null", "~":
+		return false
+	}
+	return !credentialPlaceholderValue(value)
+}
+
+// ContainsKeyedCredential recognizes a literal credential in a structured field.
+func ContainsKeyedCredential(key, value string) bool {
+	return credentialKey(key) && literalCredential(value)
+}
+
+func genericName(key, value string) bool {
+	key = identifierClean.Replace(strings.TrimPrefix(strings.ToLower(key), "m_"))
+	switch key {
+	case "guid", "fileid", "id", "privatekeyid":
+		return false
+	}
+	if (len(value) == 32 || len(value) == 40) && allHex(value) {
+		for _, word := range []string{"guid", "hash", "sha", "commit", "checksum", "md5", "version"} {
+			if strings.Contains(key, word) {
+				return false
+			}
+		}
+	}
+	for _, word := range sensitiveNames {
+		if strings.Contains(key, word) {
+			return true
+		}
+	}
+	return strings.HasSuffix(key, "key")
+}
+
+func allHex(value string) bool {
+	for i := range len(value) {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", rune(value[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Scanner) acceptsGeneric(p Pattern, key, value string) bool {
+	if len(value) > maxGenericValueLength || !p.accepts(value) {
+		return false
+	}
+	if credentialKey(key) {
+		return literalCredential(value)
+	}
+	if len(value) < 16 {
+		return false
+	}
+	lower := strings.ToLower(value)
+	for _, word := range genericStopWords {
+		if strings.Contains(lower, word) {
+			return false
+		}
+	}
+	letter, digit := false, false
+	var sequence strings.Builder
+	for i := range len(lower) {
+		c := lower[i]
+		switch {
+		case '0' <= c && c <= '9':
+			digit = true
+		case 'a' <= c && c <= 'z':
+			letter = true
+		default:
+			continue
+		}
+		sequence.WriteByte(c)
+	}
+	if !letter || !digit {
+		return false
+	}
+	const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+	ordered := sequence.String()
+	if strings.Contains(alphabet+alphabet, ordered) {
+		return false
+	}
+	threshold := s.options.GenericEntropy
+	if !s.options.GenericEntropySet && allHex(value) {
+		threshold = 3.0
+	}
+	if !s.options.GenericEntropySet && threshold == 0 {
+		threshold = DefaultGenericEntropy
+	}
+	return entropy(value) >= threshold
+}

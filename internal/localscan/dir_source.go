@@ -40,17 +40,13 @@ func (s *DirSource) Fragments() ([]Fragment, error) {
 		if err != nil {
 			return fmt.Errorf("failed to read file %q: %w", path, err)
 		}
-		if isBinaryString(string(data)) {
-			return nil
-		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			rel = path
 		}
-		frags = append(frags, Fragment{
-			Content:  string(data),
-			FilePath: rel,
-		})
+		if frag, ok := (Fragment{FilePath: rel}).withContent(string(data)); ok {
+			frags = append(frags, frag)
+		}
 		return nil
 	})
 	if err != nil {

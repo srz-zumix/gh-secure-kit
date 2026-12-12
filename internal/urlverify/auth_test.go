@@ -1,6 +1,8 @@
 package urlverify
 
 import (
+	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -42,5 +44,28 @@ func TestIsKnownHostRequiresExactConfiguredHost(t *testing.T) {
 		if got := IsKnownHost(test.host, hosts); got != test.want {
 			t.Errorf("IsKnownHost(%q) = %t, want %t", test.host, got, test.want)
 		}
+	}
+}
+
+func TestEnvironmentWithoutRemovesOnlySelectedVariable(t *testing.T) {
+	environment := []string{
+		"GSK_FP_KEY=synthetic-secret",
+		"KEEP=other-value",
+		"GSK_FP_KEY_SUFFIX=not-the-selected-variable",
+	}
+	got := environmentWithout(environment, "GSK_FP_KEY")
+	want := []string{"KEEP=other-value", "GSK_FP_KEY_SUFFIX=not-the-selected-variable"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("environmentWithout() = %v, want %v", got, want)
+	}
+}
+
+func TestEnvironmentWithoutUsesWindowsCaseInsensitiveNames(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("environment names are case-sensitive on this platform")
+	}
+	got := environmentWithout([]string{"GSK_FP_KEY=synthetic-secret", "KEEP=value"}, "gsk_fp_key")
+	if !reflect.DeepEqual(got, []string{"KEEP=value"}) {
+		t.Fatalf("environmentWithout() = %v", got)
 	}
 }

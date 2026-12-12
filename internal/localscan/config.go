@@ -26,6 +26,10 @@ type ConfigPattern struct {
 	DisplayName string   `yaml:"display_name"`
 	Regex       string   `yaml:"regex"`
 	Keywords    []string `yaml:"keywords"`
+	SecretGroup int      `yaml:"secret_group"`
+	Entropy     float64  `yaml:"entropy"`
+	MinLength   int      `yaml:"min_length"`
+	StopWords   []string `yaml:"stopwords"`
 }
 
 // ConfigAllowlist defines exclusions applied to scan findings.

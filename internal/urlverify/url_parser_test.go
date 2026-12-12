@@ -1,6 +1,7 @@
 package urlverify
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -213,5 +214,12 @@ func TestParseURLRetainsExplicitSingleLineRange(t *testing.T) {
 	}
 	if !parsed.LineRange || parsed.StartLine != 7 || parsed.EndLine != 7 {
 		t.Fatalf("line range = %+v, want explicit L7-L7", parsed)
+	}
+}
+
+func TestParseURLRejectsCommitURLWithGuidance(t *testing.T) {
+	_, err := ParseURL("https://github.com/owner/repo/commit/0123456789abcdef0123456789abcdef01234567")
+	if !errors.Is(err, ErrCommitURL) {
+		t.Fatalf("ParseURL() error = %v, want ErrCommitURL", err)
 	}
 }

@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 )
 
 type verificationProvider struct {
@@ -70,6 +68,7 @@ func githubVerificationURL(host string) (string, error) {
 		}
 	}
 	endpoint.Host = strings.ToLower(endpoint.Host)
+	endpoint.Host = strings.TrimSuffix(endpoint.Host, ":443")
 	if hostname == "github.com" || hostname == "api.github.com" {
 		port := endpoint.Port()
 		endpoint.Host = "api.github.com"
@@ -84,110 +83,22 @@ func githubVerificationURL(host string) (string, error) {
 }
 
 func verifyToken(ctx context.Context, client *http.Client, pattern, secret, githubEndpoint string) string {
-	if ctx.Err() != nil {
-		return ValidityUnknown
-	}
 	if pattern == "jwt" {
-		return verifyJWTExpiry(secret, time.Now())
+		return verifyTokenAt(ctx, client, pattern, secret, "offline")
 	}
 	provider, ok := verificationProviders[pattern]
 	if !ok {
 		return ValidityUnsupported
 	}
+	endpoint := provider.url
 	if provider.github {
-		provider.url = githubEndpoint
-		if pattern == "github_app_token" {
-			endpoint, err := url.Parse(githubEndpoint)
-			if err != nil {
-				return ValidityUnknown
-			}
-			endpoint.Path = strings.TrimSuffix(endpoint.Path, "/user") + "/installation/repositories"
-			provider.url = endpoint.String()
-		}
-	}
-	method := provider.method
-	if method == "" {
-		method = http.MethodGet
-	}
-	request, err := http.NewRequestWithContext(ctx, method, provider.url, nil)
-	if err != nil {
-		return ValidityUnknown
-	}
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "gh-secure-kit-secret-verification")
-	if provider.github {
-		request.Header.Set("Accept", "application/vnd.github+json")
-	}
-	if provider.basic {
-		request.SetBasicAuth(secret, "")
-	} else {
-		request.Header.Set("Authorization", "Bearer "+secret)
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return ValidityUnknown
-	}
-	defer func() {
-		if err := response.Body.Close(); err != nil {
-			logger.Warn("failed to close token verification response body", "error", err)
-		}
-	}()
-	if response.StatusCode == http.StatusUnauthorized {
-		// SendGrid returns 401 for valid keys blocked by IP Access Management.
-		if pattern == "sendgrid_api_key" {
-			return ValidityUnknown
-		}
-		// OpenAI also returns 401 for IP allowlist and organization membership restrictions.
-		if pattern == "openai_api_key" {
-			var result struct {
-				Error struct {
-					Code string `json:"code"`
-				} `json:"error"`
-			}
-			if json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result) == nil &&
-				result.Error.Code == "invalid_api_key" {
-				return ValidityInactive
-			}
-			return ValidityUnknown
-		}
-		return ValidityInactive
-	}
-	if pattern == "slack_token" && response.StatusCode == http.StatusOK {
-		var result struct {
-			OK    bool   `json:"ok"`
-			Error string `json:"error"`
-		}
-		if json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result) != nil {
-			return ValidityUnknown
-		}
-		if result.OK {
-			return ValidityActive
-		}
-		switch result.Error {
-		// invalid_auth is also returned for valid tokens used from a disallowed IP address.
-		case "token_revoked", "account_inactive", "not_authed":
-			return ValidityInactive
-		default:
+		var err error
+		endpoint, err = providerVerificationEndpoint(pattern, githubEndpoint)
+		if err != nil {
 			return ValidityUnknown
 		}
 	}
-	if pattern == "stripe_api_key" && response.StatusCode == http.StatusForbidden {
-		var result struct {
-			Error struct {
-				Type string `json:"type"`
-				Code string `json:"code"`
-			} `json:"error"`
-		}
-		if json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result) == nil &&
-			(result.Error.Type == "permission_error" || result.Error.Code == "permission_error") {
-			return ValidityActive
-		}
-		return ValidityUnknown
-	}
-	if response.StatusCode == http.StatusOK {
-		return ValidityActive
-	}
-	return ValidityUnknown
+	return verifyTokenAt(ctx, client, pattern, secret, endpoint)
 }
 
 func verifyJWTExpiry(secret string, now time.Time) string {

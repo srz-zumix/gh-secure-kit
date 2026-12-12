@@ -27,28 +27,32 @@ func TestCopilotSourceDecodesJSONAndReadsRawLogs(t *testing.T) {
 		`{"text":"`+testGitHubToken+`"}`+"\n")
 	writeTestFile(t, filepath.Join(home, "logs", "process-1-2.log"), "token "+testGitHubToken+"\n")
 
-	frags, err := NewCopilotSource(copilotext.LogOptions{
+	scanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings, err := Scan(NewCopilotSource(copilotext.LogOptions{
 		CopilotHome:   home,
 		VSCodeUserDir: filepath.Join(home, "no-vscode"),
-	}).Fragments()
+	}), scanner)
 	if err != nil {
-		t.Fatalf("Fragments() error = %v", err)
+		t.Fatalf("Scan() error = %v", err)
 	}
 
-	var jsonFrag, rawFrag *Fragment
-	for i := range frags {
-		switch {
-		case frags[i].Content == `"text": "`+testGitHubToken+`"`:
-			jsonFrag = &frags[i]
-		case frags[i].Source == copilotext.LogSourceCLILogs:
-			rawFrag = &frags[i]
+	var structured, raw *Finding
+	for i := range findings {
+		switch findings[i].Source {
+		case copilotext.LogSourceCLISessions:
+			structured = &findings[i]
+		case copilotext.LogSourceCLILogs:
+			raw = &findings[i]
 		}
 	}
-	if jsonFrag == nil || jsonFrag.Source != copilotext.LogSourceCLISessions || jsonFrag.SessionID != testSessionID || jsonFrag.Line != 1 {
-		t.Errorf("JSON fragment = %+v, want a decoded value from session %s line 1", jsonFrag, testSessionID)
+	if structured == nil || structured.DecodePath != "json" || structured.SessionID != testSessionID || structured.StartLine != 1 {
+		t.Errorf("JSON finding = %+v, want a decoded value from session %s line 1", structured, testSessionID)
 	}
-	if rawFrag == nil || rawFrag.Line != 0 || rawFrag.SessionID != "" {
-		t.Errorf("raw log fragment = %+v, want whole-file content without a fixed line", rawFrag)
+	if raw == nil || raw.DecodePath != "" || raw.StartLine != 1 || raw.SessionID != "" {
+		t.Errorf("raw log finding = %+v, want a finding on line 1 without a session", raw)
 	}
 }
 

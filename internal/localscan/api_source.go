@@ -2,6 +2,7 @@ package localscan
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -78,7 +79,9 @@ func (s *APISource) Fragments() ([]Fragment, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get commit %s through the GitHub API: %w", sha, err)
 		}
-		f, err := fragmentsForAPICommit(commit)
+		f, err := fragmentsForAPICommit(commit, func(sha string) ([]byte, error) {
+			return readAPIBlob(s.ctx, client, repo, sha)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -240,7 +243,7 @@ func isLocalOnlyRevspec(ref string) bool {
 // fragmentsForAPICommit turns the added lines of a commit's diff into
 // fragments. It fails instead of scanning a partial diff, so a secret is never
 // missed because the API left content out.
-func fragmentsForAPICommit(commit *github.RepositoryCommit) ([]Fragment, error) {
+func fragmentsForAPICommit(commit *github.RepositoryCommit, readBlob func(sha string) ([]byte, error)) ([]Fragment, error) {
 	sha := commit.GetSHA()
 	if len(commit.Files) >= apiMaxFilesPerCommit {
 		return nil, fmt.Errorf("%w: commit %s changes at least %d files, which is the maximum the GitHub API reports; scan it with a local checkout instead", ErrAPIDiffIncomplete, sha, apiMaxFilesPerCommit)
@@ -251,17 +254,51 @@ func fragmentsForAPICommit(commit *github.RepositoryCommit) ([]Fragment, error) 
 
 	var frags []Fragment
 	for _, f := range commit.Files {
-		if f.GetPatch() != "" {
-			frags = append(frags, fragmentsFromPatch(f.GetPatch(), f.GetFilename(), sha, author, date)...)
+		if f.GetStatus() == "removed" {
 			continue
 		}
-		// A binary file reports no additions, so an omitted patch with added
-		// lines means the API truncated the diff.
-		if f.GetAdditions() > 0 {
+		if f.GetPatch() == "" && f.GetAdditions() > 0 {
 			return nil, fmt.Errorf("%w: the diff of %q in commit %s is missing, most likely because it is too large; scan it with a local checkout instead", ErrAPIDiffIncomplete, f.GetFilename(), sha)
+		}
+		added := fragmentsFromPatch(f.GetPatch(), f.GetFilename(), sha, author, date)
+		if readBlob != nil && f.GetSHA() != "" && !strings.Contains(f.GetPatch(), "\n+Subproject commit ") &&
+			(len(added) > 0 || f.GetPatch() == "" && (f.GetStatus() == "added" || f.GetStatus() == "modified")) {
+			content, err := readBlob(f.GetSHA())
+			if err != nil {
+				return nil, fmt.Errorf("failed to read file %q at commit %s: %w", f.GetFilename(), sha, err)
+			}
+			base := Fragment{FilePath: f.GetFilename(), CommitSHA: sha, Author: author, Date: date}
+			if frag, ok := base.withContent(string(content)); ok && (frag.keyFormat != "" || len(added) > 0) {
+				for _, hunk := range added {
+					frag.lines = append(frag.lines, LineRange{hunk.BaseLine, hunk.BaseLine + countLines(hunk.Content) - 1})
+				}
+				frags = append(frags, frag)
+			}
+			continue
+		}
+		if f.GetPatch() != "" {
+			frags = append(frags, added...)
 		}
 	}
 	return frags, nil
+}
+
+func readAPIBlob(ctx context.Context, g *gh.GitHubClient, repo repository.Repository, sha string) ([]byte, error) {
+	blob, err := gh.GetGitBlob(ctx, g, repo, sha)
+	if err != nil {
+		return nil, err
+	}
+	if blob.GetEncoding() != "base64" {
+		return nil, fmt.Errorf("unsupported Git blob encoding")
+	}
+	content, err := base64.StdEncoding.DecodeString(blob.GetContent())
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode Git blob: %w", err)
+	}
+	if !strings.EqualFold(plumbing.ComputeHash(plumbing.BlobObject, content).String(), sha) {
+		return nil, fmt.Errorf("Git blob content does not match its SHA")
+	}
+	return content, nil
 }
 
 // fragmentsFromPatch splits a unified diff into one fragment per contiguous

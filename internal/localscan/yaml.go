@@ -1,0 +1,238 @@
+package localscan
+
+import (
+	"bytes"
+	"encoding/base64"
+	"io"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
+)
+
+var (
+	yamlDocStart = regexp.MustCompile(`(?m)^(?:%[^\n]*\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*)*---(?:[ \t][^\r\n]*|\r?$)`)
+	unityTag     = regexp.MustCompile(`(?m)^(---[ \t]+)!u![0-9]+([ \t]+&[^ \t\r\n]+)(?:[ \t]+stripped)?[ \t]*\r?$`)
+)
+
+const (
+	unityProjectSettingsPath = "ProjectSettings/ProjectSettings.asset"
+	unityPlayerSettingsKey   = "PlayerSettings"
+	unityPackagePasswordKey  = "psp2PackagePassword"
+)
+
+// unityGenericExemptions returns the psp2PackagePassword scalars directly under
+// PlayerSettings in a Unity ProjectSettings.asset document. Their values are not
+// credentials, so only generic detection skips them.
+func unityGenericExemptions(path string, root *yaml.Node) map[*yaml.Node]bool {
+	path = filepath.ToSlash(path)
+	if path != unityProjectSettingsPath && !strings.HasSuffix(path, "/"+unityProjectSettingsPath) ||
+		root == nil || root.Kind != yaml.MappingNode {
+		return nil
+	}
+	var exempt map[*yaml.Node]bool
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, settings := root.Content[i], root.Content[i+1]
+		if k.Kind != yaml.ScalarNode || k.Value != unityPlayerSettingsKey || settings.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(settings.Content); j += 2 {
+			name, value := settings.Content[j], settings.Content[j+1]
+			if name.Kind == yaml.ScalarNode && name.Value == unityPackagePasswordKey && value.Kind == yaml.ScalarNode {
+				if exempt == nil {
+					exempt = make(map[*yaml.Node]bool)
+				}
+				exempt[value] = true
+			}
+		}
+	}
+	return exempt
+}
+
+func yamlFile(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yaml", ".yml", ".asset", ".prefab", ".unity":
+		return true
+	}
+	return false
+}
+
+func (s *contentScan) yaml(frag Fragment, text string) string {
+	documents := yamlDocStart.FindAllStringIndex(text, -1)
+	base, start := max(frag.BaseLine, 1), 0
+	status := StructuredDecoded
+	scanDocument := func(end int) {
+		doc := text[start:end]
+		child := frag
+		child.BaseLine, child.Content = base, doc
+		if !s.yamlDocument(child) {
+			frag.issues.malformedYAML = true
+			status = StructuredMalformed
+			s.rawSelectedFragments(child, func(part Fragment) {
+				findings := s.scanner.ScanFragment(part)
+				for i := range findings {
+					f := &findings[i]
+					f.verificationPattern, f.rawSecret = "", ""
+					if !rawYAMLValueBounded(part.Content, *f) {
+						f.noFingerprint = true
+						f.Detail = "secret value boundaries could not be established in malformed YAML"
+					}
+				}
+				s.results = append(s.results, findings...)
+			})
+		}
+		base += strings.Count(doc, "\n")
+		start = end
+	}
+	for _, doc := range documents {
+		if doc[0] > start {
+			scanDocument(doc[0])
+		}
+	}
+	scanDocument(len(text))
+	return status
+}
+
+func (s *contentScan) yamlDocument(frag Fragment) bool {
+	text := frag.Content
+	switch strings.ToLower(filepath.Ext(frag.FilePath)) {
+	case ".asset", ".prefab", ".unity":
+		// Unity declares !u! once for the stream, but applies it to later documents too.
+		text = unityTag.ReplaceAllString(text, `$1$2`)
+	}
+	var document yaml.Node
+	decoder := yaml.NewDecoder(strings.NewReader(text))
+	if err := decoder.Decode(&document); err == io.EOF {
+		return true
+	} else if err != nil {
+		// Parser errors may contain source values. Report only the category.
+		return false
+	}
+	var trailing yaml.Node
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return false
+	}
+	for _, node := range document.Content {
+		source := strings.Split(text, "\n")
+		frag.DecodePath = decodeStep(frag.DecodePath, "yaml")
+		var ends map[*yaml.Node]int
+		lastLine := frag.BaseLine + strings.Count(text, "\n")
+		if len(s.lines) > 0 && !slices.ContainsFunc(s.lines, func(r LineRange) bool {
+			return r.Start <= frag.BaseLine && r.End >= lastLine
+		}) {
+			ends = yamlScalarEnds(node, source)
+		}
+		frag.literalBase64 = true
+		s.genericExempt = unityGenericExemptions(frag.FilePath, node)
+		s.yamlNode(frag, node, source, ends, "", false, false, 0)
+	}
+	return true
+}
+
+func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, ends map[*yaml.Node]int, key string, secretData, encoded bool, depth int) {
+	if depth > 0 && !s.take(1+len(key)+len(node.Value)) {
+		return
+	}
+	switch node.Kind {
+	case yaml.MappingNode:
+		isSecret := false
+		for i := 0; i < len(node.Content); i += 2 {
+			k, v := node.Content[i], node.Content[i+1]
+			if k.Kind == yaml.ScalarNode && k.Value == "kind" {
+				isSecret = v.Kind == yaml.ScalarNode && v.Value == "Secret"
+			}
+		}
+		for i := 0; i < len(node.Content); i += 2 {
+			k, v := node.Content[i], node.Content[i+1]
+			name := ""
+			if k.Kind == yaml.ScalarNode {
+				name = k.Value
+			}
+			s.yamlNode(frag, v, source, ends, name, isSecret && name == "data", secretData || encoded, depth)
+		}
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			s.yamlNode(frag, child, source, ends, key, false, encoded || secretData, depth)
+		}
+	case yaml.AliasNode:
+		line := fragmentLine(frag, node.Line)
+		if depth < s.scanner.options.DecodeDepth && s.includes(line) {
+			frag.Line = line
+			if frag.sourceColumn == 0 {
+				frag.sourceColumn = node.Column
+			}
+			frag.DecodePath = decodeStep(frag.DecodePath, "alias")
+			s.yamlNode(frag, node.Alias, nil, nil, key, secretData, encoded, depth+1)
+		}
+	case yaml.ScalarNode:
+		line := fragmentLine(frag, node.Line)
+		end := fragmentLine(frag, max(ends[node], node.Line))
+		if !s.overlaps(line, end) {
+			return
+		}
+		child := frag
+		child.Line, child.columnOffset = line, -1
+		child.scalarSelected = true
+		// Aliases are visited at a greater depth, so only the field itself is exempt.
+		if depth == 0 && s.genericExempt[node] {
+			child.genericExemptKey = key
+		}
+		if child.sourceColumn == 0 {
+			child.sourceColumn = node.Column
+		}
+		value := node.Value
+		child.Content = keyedValue(key, value)
+		if source != nil && frag.Line == 0 && node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+			child.blockPosition = yamlBlockPosition(node, source, frag.BaseLine)
+			child.blockValue = child.blockPosition != nil
+			if !child.blockValue && !s.includes(line) {
+				return
+			}
+			if child.Content != value {
+				child.blockShift = len(key) + len(`"": "`) - (len(value) - len(strings.TrimLeftFunc(value, unicode.IsSpace)))
+			}
+		}
+		if encoded {
+			if depth >= s.scanner.options.DecodeDepth {
+				return
+			}
+			data, err := base64.StdEncoding.Strict().DecodeString(value)
+			if err != nil || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+				frag.issues.invalidBase64 = true
+				return
+			}
+			if !s.take(len(data)) {
+				return
+			}
+			value = string(data)
+			depth++
+			child.DecodePath = decodeStep(child.DecodePath, "base64")
+			if child.blockPosition != nil {
+				child.Line, child.sourceColumn = child.blockPosition(0)
+				child.blockPosition = nil
+				if !s.includes(child.Line) {
+					return
+				}
+			}
+			child.Content = keyedValue(key, value)
+		}
+		s.value(child, value, key, depth)
+	}
+}
+
+func rawYAMLValueBounded(text string, finding Finding) bool {
+	if finding.urlQueryValue {
+		return true
+	}
+	if finding.pemMatch {
+		canonical, _ := completePEM(text[finding.startOffset:])
+		return canonical != ""
+	}
+	// A fixed-length regex may match only a prefix of a longer token.
+	return (finding.startOffset == 0 || strings.ContainsRune(" \t\r\n\"'=:,[{", rune(text[finding.startOffset-1]))) &&
+		(finding.endOffset == len(text) || strings.ContainsRune(" \t\r\n\"',;]}", rune(text[finding.endOffset])))
+}

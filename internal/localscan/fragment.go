@@ -18,11 +18,30 @@ type Fragment struct {
 	// fragment (e.g. the JSONL line a decoded string value came from).
 	Line int
 	// Source and SessionID identify the Copilot log a fragment came from.
-	Source      string
-	SessionID   string
-	SessionName string
-	Workspace   string
+	Source         string
+	SessionID      string
+	SessionName    string
+	Workspace      string
+	DecodePath     string
+	lines          []LineRange
+	keyFormat      string
+	sourceColumn   int
+	columnOffset   int
+	scalarSelected bool
+	literalBase64  bool
+	blockPosition  func(int) (int, int)
+	blockShift     int
+	blockValue     bool
+	curlSpans      []valueSpan
+	curlPrepared   bool
+	curlValue      string
+	credentialKey  string
+	// genericExemptKey excludes generic findings whose assignment key matches exactly.
+	genericExemptKey string
+	issues           *contentIssues
 }
+
+type LineRange struct{ Start, End int }
 
 // Source produces the fragments to be scanned for a given target selection
 // (unpushed commits, staged changes, uncommitted changes, a rev range, or

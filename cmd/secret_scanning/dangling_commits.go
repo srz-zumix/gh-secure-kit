@@ -39,6 +39,7 @@ func NewDanglingCommitsCmd() *cobra.Command {
 		showSecret        bool
 		downloadDir       string
 		prConcurrency     int
+		scanOptions       localscan.ScanOptions
 	)
 	opts := &DanglingCommitsOptions{}
 
@@ -77,6 +78,10 @@ Exits with status 1 if any secret is found.`,
 			scanner, err := localscan.BuildScanner(cwd, configFile, showSecret)
 			if err != nil {
 				return err
+			}
+			scanOptions.GenericEntropySet = cmd.Flags().Changed("generic-entropy")
+			if err := scanner.Configure(scanOptions); err != nil {
+				return fmt.Errorf("failed to configure scan: %w", err)
 			}
 			if usePatternCfg {
 				if err := localscan.ApplyPatternConfig(cmd.Context(), scanner, repository); err != nil {
@@ -128,6 +133,7 @@ Exits with status 1 if any secret is found.`,
 	}
 
 	f := cmd.Flags()
+	scanOptions.AddFlags(f)
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format '[HOST/]OWNER/REPO' (default: current repository)")
 	f.BoolVar(&local, "local", false, "Scan the commits that no local ref reaches but that still exist on the remote, instead of inspecting pull requests")
 	f.BoolVar(&noReflogs, "no-reflogs", false, "With --local, ignore reflog entries when determining local reachability")

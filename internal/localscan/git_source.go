@@ -300,33 +300,56 @@ func fragmentsForCommit(c *object.Commit) ([]Fragment, error) {
 
 	var frags []Fragment
 	for _, fp := range patch.FilePatches() {
-		_, to := fp.Files()
+		from, to := fp.Files()
 		if to == nil {
 			continue // file deleted, nothing added
+		}
+		if from != nil && from.Hash() == to.Hash() {
+			continue
+		}
+		base := Fragment{FilePath: to.Path(), CommitSHA: c.Hash.String(), Author: c.Author.Name, Date: c.Author.When}
+		if fp.IsBinary() {
+			file, err := c.File(to.Path())
+			if err != nil {
+				return nil, fmt.Errorf("failed to open file %q at commit %s: %w", to.Path(), c.Hash, err)
+			}
+			if file.Size <= 8<<20 {
+				content, err := file.Contents()
+				if err != nil {
+					return nil, fmt.Errorf("failed to read file %q at commit %s: %w", to.Path(), c.Hash, err)
+				}
+				if frag, ok := base.withContent(content); ok && frag.keyFormat != "" {
+					frags = append(frags, frag)
+				}
+			}
+			continue
 		}
 		// Track the destination-file line as we walk the hunks so each added
 		// block records the real line where it starts. Equal and Add chunks
 		// advance the destination line; Delete chunks do not.
 		toLine := 1
+		var added []LineRange
+		var destination strings.Builder
 		for _, chunk := range fp.Chunks() {
 			content := chunk.Content()
 			switch chunk.Type() {
 			case diff.Equal:
+				destination.WriteString(content)
 				toLine += countLines(content)
 			case diff.Delete:
 				// Deleted lines exist only in the source; skip them.
 			case diff.Add:
-				if content != "" && !isBinaryString(content) {
-					frags = append(frags, Fragment{
-						Content:   content,
-						FilePath:  to.Path(),
-						CommitSHA: c.Hash.String(),
-						Author:    c.Author.Name,
-						Date:      c.Author.When,
-						BaseLine:  toLine,
-					})
+				destination.WriteString(content)
+				if n := countLines(content); n > 0 {
+					added = append(added, LineRange{toLine, toLine + n - 1})
 				}
 				toLine += countLines(content)
+			}
+			if len(added) > 0 {
+				base.lines = added
+				if frag, ok := base.withContent(destination.String()); ok {
+					frags = append(frags, frag)
+				}
 			}
 		}
 	}
@@ -362,16 +385,15 @@ func fragmentsFromTree(c *object.Commit) ([]Fragment, error) {
 		if err != nil {
 			return fmt.Errorf("failed to read file %q at commit %s: %w", f.Name, c.Hash, err)
 		}
-		if isBinaryString(content) {
-			return nil
-		}
-		frags = append(frags, Fragment{
-			Content:   content,
+		base := Fragment{
 			FilePath:  f.Name,
 			CommitSHA: c.Hash.String(),
 			Author:    c.Author.Name,
 			Date:      c.Author.When,
-		})
+		}
+		if frag, ok := base.withContent(content); ok {
+			frags = append(frags, frag)
+		}
 		return nil
 	})
 	if err != nil {
@@ -423,13 +445,9 @@ func (s *GitSource) scanStaged(repo *git.Repository) ([]Fragment, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to read staged blob %q: %w", entry.Name, err)
 		}
-		if isBinaryString(content) {
-			continue
+		if frag, ok := (Fragment{FilePath: entry.Name}).withContent(content); ok {
+			frags = append(frags, frag)
 		}
-		frags = append(frags, Fragment{
-			Content:  content,
-			FilePath: entry.Name,
-		})
 	}
 	return frags, nil
 }
@@ -468,13 +486,9 @@ func (s *GitSource) scanUncommitted(repo *git.Repository) ([]Fragment, error) {
 		if closeErr != nil {
 			return nil, fmt.Errorf("failed to close worktree file %q: %w", file, closeErr)
 		}
-		if isBinaryString(string(data)) {
-			continue
+		if frag, ok := (Fragment{FilePath: file}).withContent(string(data)); ok {
+			frags = append(frags, frag)
 		}
-		frags = append(frags, Fragment{
-			Content:  string(data),
-			FilePath: file,
-		})
 	}
 	return frags, nil
 }

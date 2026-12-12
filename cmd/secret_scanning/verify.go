@@ -7,10 +7,5 @@ import (
 
 // NewVerifyCmd returns the secret-scanning verify command
 func NewVerifyCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "verify",
-		Short: "Scan GitHub blob and Secret Scanning alert URLs",
-	}
-	cmd.AddCommand(verifycmd.NewCheckCmd())
-	return cmd
+	return verifycmd.NewVerifyCmd()
 }

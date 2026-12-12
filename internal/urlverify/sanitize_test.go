@@ -24,6 +24,8 @@ func TestSanitizerSanitizeString(t *testing.T) {
 	}{
 		{name: "recognized token fully redacted", input: "token=" + token, want: "token=[REDACTED]"},
 		{name: "encoded token hides containing value", input: "/blob/" + encoded, want: "[REDACTED]"},
+		{name: "plain and encoded tokens", input: token + " " + encoded, want: "[REDACTED]"},
+		{name: "plain and nested encoded tokens", input: token + " " + url.QueryEscape(encoded), want: "[REDACTED]"},
 		{name: "normal input retained", input: "ordinary-value", want: "ordinary-value"},
 		{name: "terminal controls escaped", input: "line\nnext\x1b", want: `line\u000anext\u001b`},
 		{name: "empty string", input: "", want: ""},
@@ -34,6 +36,31 @@ func TestSanitizerSanitizeString(t *testing.T) {
 				t.Errorf("SanitizeString() = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestSanitizerRedactsCompletePKCS8Value(t *testing.T) {
+	body := strings.Repeat("A", 48) + `\n` + strings.Repeat("B", 48)
+	for _, value := range []string{
+		`""private_key"": ""-----BEGIN PRIVATE KEY-----\n` + body + `\n-----END PRIVATE KEY-----""`, // gitleaks:allow (synthetic test fixture)
+		"-----BEGIN PRIVATE KEY-----\n" + strings.ReplaceAll(body, `\n`, "\n") + "\n-----END PRIVATE KEY-----",
+	} {
+		if got := NewSanitizer().SanitizeString(value); got != redactedValue {
+			t.Fatalf("private key was not completely redacted: %q", got)
+		}
+	}
+}
+
+func TestSanitizerRedactsMixedEncodedOAuthSecrets(t *testing.T) {
+	prefix := "GOCSPX-" + strings.Repeat("a", 28)
+	for _, input := range []string{
+		"client_secret=" + prefix + "%5Ftail",
+		"client_secret=" + prefix + "%255Ftail",
+		"client_secret=%47OCSPX-" + strings.Repeat("a", 28),
+	} {
+		if got := NewSanitizer().SanitizeString(input); got != redactedValue {
+			t.Fatalf("encoded OAuth credential was not fully redacted: %q", got)
+		}
 	}
 }
 

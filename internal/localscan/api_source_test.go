@@ -46,7 +46,7 @@ func TestFragmentsForAPICommitFailsOnTruncatedDiff(t *testing.T) {
 		},
 	}
 
-	_, err := fragmentsForAPICommit(commit)
+	_, err := fragmentsForAPICommit(commit, nil)
 	if err == nil {
 		t.Fatal("expected an error when the API omits the diff of a changed file")
 	}
@@ -59,13 +59,44 @@ func TestFragmentsForAPICommitSkipsBinaryFile(t *testing.T) {
 			{Filename: new("logo.png"), Additions: new(0)},
 		},
 	}
-
-	frags, err := fragmentsForAPICommit(commit)
+	frags, err := fragmentsForAPICommit(commit, nil)
 	if err != nil {
 		t.Fatalf("fragmentsForAPICommit() error = %v", err)
 	}
 	if len(frags) != 0 {
 		t.Errorf("fragments = %d, want 0", len(frags))
+	}
+}
+
+func TestAPICommitScansAddedJSONLinesAndKeyFiles(t *testing.T) {
+	commit := &github.RepositoryCommit{
+		SHA: new("commit-fixture"),
+		Files: []*github.CommitFile{
+			{Filename: new("state"), SHA: new("state-blob"), Status: new("modified"),
+				Patch: new("@@ -1,2 +1,3 @@\n {\n+  \"second\": \"added_fixture\",\n   \"first\": \"existing_fixture\"\n")},
+			{Filename: new("keys.jks"), SHA: new("key-blob"), Status: new("added")},
+			{Filename: new("logo.png"), SHA: new("logo-blob"), Status: new("added")},
+		},
+	}
+	blobs := map[string]string{
+		"state-blob": "{\n  \"second\": \"added_fixture\",\n  \"first\": \"existing_fixture\"\n}\n",
+		"key-blob":   "\xfe\xed\xfe\xed\x00\x00\x00\x02",
+		"logo-blob":  "\x89PNG\r\n\x1a\n\x00",
+	}
+	frags, err := fragmentsForAPICommit(commit, func(sha string) ([]byte, error) {
+		return []byte(blobs[sha]), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewScanner(&Config{Patterns: []ConfigPattern{{ID: "fixture", Regex: `(?:added|existing)_fixture`}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Scan(stubSource{frags: frags}, s)
+	if err != nil || len(got) != 2 || got[0].StartLine != 2 || got[0].DecodePath != "json" ||
+		got[1].PatternID != jksFile || got[1].FingerprintBasis != "file" || got[1].StartLine != 0 {
+		t.Fatalf("unexpected API commit scan: %d findings, error %v", len(got), err)
 	}
 }
 

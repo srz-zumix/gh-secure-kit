@@ -194,7 +194,9 @@ func (s *DanglingSource) commitFragments(sha string) ([]Fragment, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read dangling commit %s through the GitHub API: %w", sha, err)
 	}
-	return fragmentsForAPICommit(commit)
+	return fragmentsForAPICommit(commit, func(sha string) ([]byte, error) {
+		return readAPIBlob(s.ctx, s.client, s.repo, sha)
+	})
 }
 
 // localCommitFragments reads a commit from the git objects of the fetch

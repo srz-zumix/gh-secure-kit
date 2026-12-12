@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -20,6 +22,7 @@ type Scanner struct {
 	Allowlist  *Allowlist
 	ShowSecret bool
 	Verify     bool
+	options    ScanOptions
 }
 
 // NewScanner builds a Scanner from the builtin patterns merged with any
@@ -39,6 +42,12 @@ func NewScanner(cfg *Config, showSecret bool) (*Scanner, error) {
 			if err != nil {
 				return nil, fmt.Errorf("failed to compile pattern %q: %w", cp.ID, err)
 			}
+			if cp.SecretGroup < 0 || (re.SubexpIndex("secret") < 0 && cp.SecretGroup > re.NumSubexp()) {
+				return nil, fmt.Errorf("pattern %q has an invalid secret_group", cp.ID)
+			}
+			if cp.MinLength < 0 || cp.Entropy < 0 || math.IsNaN(cp.Entropy) || math.IsInf(cp.Entropy, 0) {
+				return nil, fmt.Errorf("pattern %q has an invalid min_length or entropy", cp.ID)
+			}
 			// display_name is optional and defaults to the pattern id.
 			displayName := cp.DisplayName
 			if displayName == "" {
@@ -50,6 +59,10 @@ func NewScanner(cfg *Config, showSecret bool) (*Scanner, error) {
 				DisplayName: displayName,
 				Regex:       re,
 				Keywords:    cp.Keywords,
+				SecretGroup: cp.SecretGroup,
+				Entropy:     cp.Entropy,
+				MinLength:   cp.MinLength,
+				StopWords:   cp.StopWords,
 				Source:      "config",
 				Enabled:     true,
 			}
@@ -71,7 +84,16 @@ func NewScanner(cfg *Config, showSecret bool) (*Scanner, error) {
 		allow.StopWords = cfg.Allowlist.StopWords
 	}
 
-	return &Scanner{Patterns: patterns, Allowlist: allow, ShowSecret: showSecret}, nil
+	return &Scanner{Patterns: patterns, Allowlist: allow, ShowSecret: showSecret, options: ScanOptions{DecodeDepth: DefaultDecodeDepth}}, nil
+}
+
+// ForRedaction keeps configured detectors but ignores scan selection and allowlists.
+func (s *Scanner) ForRedaction() *Scanner {
+	patterns := slices.Clone(s.Patterns)
+	for i := range patterns {
+		patterns[i].Enabled = true
+	}
+	return &Scanner{Patterns: patterns, options: ScanOptions{DecodeDepth: DefaultDecodeDepth}}
 }
 
 // replaceOrAppendPattern overrides a builtin pattern with the same ID, or
@@ -88,25 +110,51 @@ func replaceOrAppendPattern(patterns []Pattern, p Pattern) []Pattern {
 
 // redactMetadata redacts matches of all enabled patterns in fragment
 // metadata (e.g. session name, workspace) unless ShowSecret is set.
-// When a match spans multiple lines (e.g. a PEM block whose pattern covers
-// only the first body line), the whole field is masked so that the rest of
-// the secret is not exposed.
+// When a PEM match spans multiple lines or contains escaped newlines, the
+// whole field is masked so that the rest of the secret is not exposed.
 func (s *Scanner) redactMetadata(v string) string {
 	if v == "" || s.ShowSecret {
 		return v
 	}
+	return s.redactAuxiliary(v)
+}
+
+func (s *Scanner) redactAuxiliary(v string) string {
+	if ContainsCompletePrivateKey(v) || ContainsCurlCredential(v) || containsContextualSecret(v, true) {
+		return strings.Repeat("*", len(v))
+	}
 	for _, pattern := range s.Patterns {
-		if !pattern.Enabled {
+		if !pattern.Enabled || pattern.Regex == nil {
 			continue
 		}
 		for _, m := range pattern.Regex.FindAllString(v, -1) {
-			if strings.Contains(m, "\n") {
+			if strings.Contains(m, "\n") || (strings.HasPrefix(m, "-----BEGIN ") && strings.Contains(m, `\n`)) {
 				return strings.Repeat("*", len(v))
 			}
 		}
 		v = pattern.Regex.ReplaceAllStringFunc(v, redact)
 	}
+	if p := s.builtinPattern(GenericAPIKey); p != nil {
+		spans := contextualValues(v)
+		slices.SortFunc(spans, func(a, b valueSpan) int { return b.start - a.start })
+		for _, span := range spans {
+			value := v[span.start:span.end]
+			if s.acceptsGeneric(*p, span.key, value) {
+				v = v[:span.start] + redact(value) + v[span.end:]
+			}
+		}
+	}
 	return v
+}
+
+func (s *Scanner) builtinPattern(id string) *Pattern {
+	for i := range s.Patterns {
+		p := &s.Patterns[i]
+		if p.ID == id && p.Enabled && p.Source == "builtin" {
+			return p
+		}
+	}
+	return nil
 }
 
 // ScanFragment scans a single fragment against all enabled patterns and
@@ -124,8 +172,43 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 	name := s.redactMetadata(frag.SessionName)
 	workspace := s.redactMetadata(frag.Workspace)
 	var findings []Finding
+	var dedicated []valueSpan
+	generic := s.builtinPattern(GenericAPIKey)
+	curl := s.builtinPattern(CurlBasicAuth)
+	if byteMode && bytes.Contains(byteContent, []byte("://")) {
+		stringContent = string(byteContent)
+	}
+	urlSpans, querySpans := urlQueryValues(stringContent)
+	curlSpans := frag.curlSpans
+	if !frag.curlPrepared {
+		if byteMode && bytes.Contains(byteContent, []byte("curl")) {
+			stringContent = string(byteContent)
+		}
+		if frag.curlValue != "" {
+			curlSpans = curlPasswords(frag.curlValue)
+			if len(curlSpans) != 0 {
+				offset := strings.Index(stringContent, frag.curlValue)
+				if offset < 0 {
+					curlSpans = nil
+				}
+				for i := range curlSpans {
+					curlSpans[i].start += offset
+					curlSpans[i].end += offset
+				}
+			}
+		} else {
+			curlSpans = curlPasswords(stringContent)
+		}
+	}
+	if curl != nil {
+		for _, span := range curlSpans {
+			if f, ok := s.curlFinding(frag, *curl, stringContent, span); ok {
+				findings = append(findings, f)
+			}
+		}
+	}
 	for _, p := range s.Patterns {
-		if !p.Enabled {
+		if !p.Enabled || p.Regex == nil {
 			continue
 		}
 		if len(p.Keywords) > 0 {
@@ -138,13 +221,35 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			}
 		}
 		var locs [][]int
-		if byteMode {
+		group := p.secretGroup()
+		switch {
+		case byteMode && group > 0:
+			locs = p.Regex.FindAllSubmatchIndex(byteContent, -1)
+		case group > 0:
+			locs = p.Regex.FindAllStringSubmatchIndex(stringContent, -1)
+		case byteMode:
 			locs = p.Regex.FindAllIndex(byteContent, -1)
-		} else {
+		default:
 			locs = p.Regex.FindAllStringIndex(stringContent, -1)
+		}
+		if p.pemHeader != nil {
+			before := len(locs)
+			switch {
+			case byteMode && bytes.Contains(byteContent, []byte("-----END ")):
+				locs = addWrappedPEMMatches(p, locs, string(byteContent))
+			case !byteMode:
+				locs = addWrappedPEMMatches(p, locs, stringContent)
+			}
+			if len(locs) != before {
+				slices.SortFunc(locs, func(a, b []int) int { return a[0] - b[0] })
+			}
 		}
 		lineNumber, lineCountedTo := 1, 0
 		for _, loc := range locs {
+			loc = loc[2*group : 2*group+2]
+			if loc[0] < 0 || (group > 0 && loc[0] == loc[1]) {
+				continue
+			}
 			for lineCountedTo < loc[0] {
 				var current byte
 				if byteMode {
@@ -164,6 +269,9 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				matched = string(matchedBytes)
 			} else {
 				matched = stringContent[loc[0]:loc[1]]
+			}
+			if !p.accepts(matched) || p.Source == "builtin" && overlapsSortedValues(querySpans, loc[0], loc[1]) {
+				continue
 			}
 			// BaseLine carries the file line of the fragment's first line
 			// (used for commit diff fragments that hold only added hunks);
@@ -187,25 +295,48 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				SessionID:   frag.SessionID,
 				SessionName: name,
 				Workspace:   workspace,
+				DecodePath:  frag.DecodePath,
+				startOffset: loc[0],
+				endOffset:   loc[1],
 			}
 			if frag.Line > 0 {
 				f.StartLine = frag.Line
 			}
 			allowed := false
 			if byteMode {
-				allowed = s.Allowlist.allowedBytes(f, matchedBytes, lineAtBytes(byteContent, loc[0]), loc[0]-lineStartAtBytes(byteContent, loc[0]))
+				column := loc[0] - lineStartAtBytes(byteContent, loc[0])
+				f.StartColumn = fragmentColumn(frag, column)
+				allowed = s.Allowlist.allowedBytes(f, matchedBytes, lineAtBytes(byteContent, loc[0]), column)
 			} else {
-				allowed = s.Allowlist.Allowed(f, matched, lineAt(stringContent, loc[0]), loc[0]-lineStartAt(stringContent, loc[0]))
+				column := loc[0] - lineStartAt(stringContent, loc[0])
+				f.StartColumn = fragmentColumn(frag, column)
+				allowed = s.Allowlist.Allowed(f, matched, lineAt(stringContent, loc[0]), column)
 			}
 			if allowed {
 				continue
 			}
-			if byteMode {
-				f.matchHash = sha256.Sum256(matchedBytes)
-			} else {
-				f.matchHash = sha256.Sum256([]byte(matched))
+			f.matchHash = sha256.Sum256([]byte(matched))
+			if p.pemHeader != nil {
+				f.pemMatch = true
+				var remaining string
+				if byteMode {
+					remaining = string(byteContent[loc[0]:])
+				} else {
+					remaining = stringContent[loc[0]:]
+				}
+				canonical, legacy := completePEM(remaining)
+				if canonical != "" {
+					f.matchHash = sha256.Sum256([]byte(canonical))
+				}
+				if s.ShowSecret {
+					f.pemValue, f.pemLegacy = canonical, legacy
+					if frag.DecodePath == "" {
+						f.pemLegacy = strings.ReplaceAll(f.pemLegacy, "\r\n", "\n")
+					}
+				}
 			}
-			if s.Verify && p.Source == "builtin" {
+			f.awsMatch = p.Source == "builtin" && p.ID == "aws_secret_access_key"
+			if s.Verify && p.Source == "builtin" && !overlapsValue(curlSpans, loc[0], loc[1]) {
 				f.verificationPattern = p.ID
 				f.rawSecret = matched
 			}
@@ -213,13 +344,120 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				// Redact both Match and Secret so JSON output never leaks
 				// the raw value when --show-secret is not set.
 				redacted := redact(matched)
+				if overlapsValue(curlSpans, loc[0], loc[1]) {
+					redacted = "[REDACTED]"
+				}
 				f.Match = redacted
 				f.Secret = redacted
 			}
 			findings = append(findings, f)
+			if generic != nil && p.Source == "builtin" {
+				dedicated = append(dedicated, valueSpan{start: loc[0], end: loc[1]})
+			}
+		}
+	}
+	if generic != nil {
+		if byteMode && stringContent == "" && containsAnyKeywordBytes(byteContent, genericKeywords) {
+			stringContent = string(byteContent)
+		}
+		spans := querySpans
+		if frag.credentialKey != "" {
+			value := strings.TrimSpace(stringContent)
+			if value != "" && len(querySpans) == 0 {
+				start := strings.Index(stringContent, value)
+				spans = []valueSpan{{start: start, end: start + len(value), key: frag.credentialKey}}
+			}
+		} else {
+			spans = append(spans, contextualAssignments(stringContent, urlSpans)...)
+		}
+		for _, span := range spans {
+			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
+				continue
+			}
+			value := stringContent[span.start:span.end]
+			if frag.issues != nil && (len(value) > maxGenericSafetyBytes ||
+				len(value) > maxGenericValueLength && credentialKey(span.key)) &&
+				!s.Allowlist.Allowed(Finding{File: frag.FilePath, Commit: frag.CommitSHA}, value, lineAt(stringContent, span.start), span.start-lineStartAt(stringContent, span.start)) {
+				if len(value) > maxGenericSafetyBytes {
+					frag.issues.oversizedGeneric = true
+				} else {
+					frag.issues.oversizedLiteral = true
+				}
+			}
+			accepted := false
+			if span.query {
+				accepted = len(value) <= maxGenericValueLength && generic.accepts(value) && literalQueryCredential(value)
+			} else {
+				accepted = s.acceptsGeneric(*generic, span.key, value)
+			}
+			if !accepted || overlapsValue(dedicated, span.start, span.end) ||
+				!span.query && overlapsSortedValues(querySpans, span.start, span.end) ||
+				(curl != nil && overlapsValue(curlSpans, span.start, span.end)) {
+				continue
+			}
+			line, column := fragmentLine(frag, strings.Count(stringContent[:span.start], "\n")+1), span.start-lineStartAt(stringContent, span.start)
+			if f, ok := s.makeFinding(*generic, frag, value, lineAt(stringContent, span.start), line, column); ok {
+				if !s.ShowSecret && credentialKey(span.key) {
+					f.Match, f.Secret = "[REDACTED]", "[REDACTED]"
+				}
+				f.startOffset, f.endOffset = span.start, span.end
+				f.urlQueryValue = span.query
+				findings = append(findings, f)
+			}
 		}
 	}
 	return findings
+}
+
+func overlapsValue(spans []valueSpan, start, end int) bool {
+	return slices.ContainsFunc(spans, func(other valueSpan) bool { return other.start < end && start < other.end })
+}
+
+func (s *Scanner) curlFinding(frag Fragment, p Pattern, content string, span valueSpan) (Finding, bool) {
+	line := fragmentLine(frag, strings.Count(content[:span.start], "\n")+1)
+	column := span.start - lineStartAt(content, span.start)
+	f, ok := s.makeFinding(p, frag, content[span.start:span.end], lineAt(content, span.start), line, column)
+	if !s.ShowSecret {
+		f.Match, f.Secret = "[REDACTED]", "[REDACTED]"
+	}
+	f.startOffset, f.endOffset = span.start, span.end
+	f.curlPassword = true
+	return f, ok
+}
+
+func (s *Scanner) makeFinding(p Pattern, frag Fragment, value, lineText string, line, column int) (Finding, bool) {
+	f := Finding{
+		PatternID: p.ID, TokenType: p.TokenType, DisplayName: p.DisplayName,
+		Commit: frag.CommitSHA, Author: frag.Author, Date: frag.Date, File: frag.FilePath,
+		StartLine: line, StartColumn: fragmentColumn(frag, column), Match: value, Secret: value, Source: frag.Source,
+		SessionID: frag.SessionID, SessionName: s.redactMetadata(frag.SessionName), Workspace: s.redactMetadata(frag.Workspace),
+		DecodePath: frag.DecodePath,
+	}
+	if s.Allowlist.Allowed(f, value, lineText, column) {
+		return Finding{}, false
+	}
+	f.matchHash = sha256.Sum256([]byte(value))
+	if !s.ShowSecret {
+		f.Match, f.Secret = redact(value), redact(value)
+	}
+	return f, true
+}
+
+func fragmentLine(f Fragment, relative int) int {
+	if f.Line > 0 {
+		return f.Line
+	}
+	return max(f.BaseLine, 1) + relative - 1
+}
+
+func fragmentColumn(f Fragment, byteIndex int) int {
+	if f.sourceColumn == 0 {
+		return byteIndex + 1
+	}
+	if f.columnOffset >= 0 && byteIndex >= f.columnOffset {
+		return f.sourceColumn + byteIndex - f.columnOffset
+	}
+	return f.sourceColumn
 }
 
 // Scan collects the fragments produced by src and returns every finding
@@ -239,11 +477,12 @@ func Scan(src Source, scanner *Scanner) ([]Finding, error) {
 	type findingKey struct {
 		file, commit, pattern string
 		matchHash             [32]byte
+		line, column          int
 	}
 	seen := make(map[findingKey]struct{})
 	handle := func(frag Fragment) error {
 		fragmentCount++
-		fragFindings := scanner.ScanFragment(frag)
+		fragFindings, _ := scanner.ScanContent(frag, frag.lines)
 		if debugEnabled {
 			logger.Debug("scanned fragment", "commit", frag.CommitSHA, "file", frag.FilePath, "base_line", frag.BaseLine, "findings", len(fragFindings))
 			if frag.CommitSHA != "" {
@@ -254,7 +493,10 @@ func Scan(src Source, scanner *Scanner) ([]Finding, error) {
 			}
 		}
 		for _, finding := range fragFindings {
-			key := findingKey{finding.File, finding.Commit, finding.PatternID, finding.matchHash}
+			key := findingKey{file: finding.File, commit: finding.Commit, pattern: finding.PatternID, matchHash: finding.matchHash}
+			if finding.blockValue {
+				key.line, key.column = finding.StartLine, finding.StartColumn
+			}
 			if _, exists := seen[key]; exists {
 				continue
 			}

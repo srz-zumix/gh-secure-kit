@@ -3,7 +3,9 @@ package urlverify
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
@@ -19,6 +21,15 @@ type HostAuth struct {
 // GetHostAuth retrieves authentication token for a specific host using `gh auth token`.
 // If account is specified, it uses that account; otherwise, it uses the default active account.
 func GetHostAuth(ctx context.Context, host string, account string) (*HostAuth, error) {
+	return getHostAuth(ctx, host, account, "")
+}
+
+// GetHostAuthExcludingEnv retrieves host authentication without passing a named environment variable to gh.
+func GetHostAuthExcludingEnv(ctx context.Context, host string, account, excludedEnv string) (*HostAuth, error) {
+	return getHostAuth(ctx, host, account, excludedEnv)
+}
+
+func getHostAuth(ctx context.Context, host string, account, excludedEnv string) (*HostAuth, error) {
 	host = NormalizeHost(host)
 	if !IsKnownHost(host, auth.KnownHosts()) {
 		return nil, fmt.Errorf("host is not configured in gh authentication")
@@ -32,6 +43,9 @@ func GetHostAuth(ctx context.Context, host string, account string) (*HostAuth, e
 	}
 
 	cmd := exec.CommandContext(ctx, "gh", args...)
+	if excludedEnv != "" {
+		cmd.Env = environmentWithout(os.Environ(), excludedEnv)
+	}
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get authentication for configured host")
@@ -47,6 +61,29 @@ func GetHostAuth(ctx context.Context, host string, account string) (*HostAuth, e
 		Token: token,
 		User:  account,
 	}, nil
+}
+
+func environmentWithout(environment []string, name string) []string {
+	if name == "" {
+		return environment
+	}
+	filtered := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		separator := strings.IndexByte(entry, '=')
+		if separator < 0 {
+			filtered = append(filtered, entry)
+			continue
+		}
+		entryName := entry[:separator]
+		matches := entryName == name
+		if runtime.GOOS == "windows" {
+			matches = strings.EqualFold(entryName, name)
+		}
+		if !matches {
+			filtered = append(filtered, entry)
+		}
+	}
+	return filtered
 }
 
 // IsKnownHost reports whether host appears in gh's configured host inventory.

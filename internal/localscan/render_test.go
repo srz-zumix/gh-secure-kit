@@ -44,6 +44,30 @@ func TestGroupedFindingRendering(t *testing.T) {
 	}
 }
 
+func TestFindingVerificationRendering(t *testing.T) {
+	check := TokenVerification{
+		Endpoint: "https://github.example.com/api/v3/user", Validity: ValidityActive,
+		GitHubUser: &GitHubUser{Login: "example-user", ID: 123, Type: "User"},
+	}
+	for name, renderer := range map[string]func(*render.Renderer, []Finding) error{
+		"local": RenderLocalFindings, "copilot": RenderCopilotFindings, "table": RenderFindings,
+	} {
+		t.Run(name, func(t *testing.T) {
+			output := render.NewStringRenderer(nil)
+			if err := renderer(&output.Renderer, []Finding{{
+				File: "fixture.txt", Secret: "masked-value", Validity: ValidityActive, Verification: []TokenVerification{check},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{check.Endpoint, "login=example-user", "id=123", "type=User"} {
+				if !strings.Contains(output.Stdout.String(), want) {
+					t.Fatalf("missing %q in %s verification output", want, name)
+				}
+			}
+		})
+	}
+}
+
 func TestCopilotFindingGroups(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

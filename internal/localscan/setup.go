@@ -53,7 +53,7 @@ func ApplyPatternConfig(ctx context.Context, scanner *Scanner, repo repository.R
 		return nil
 	}
 	scanner.Patterns = ApplyPatternConfigs(scanner.Patterns, configs)
-	return nil
+	return scanner.Configure(scanner.options)
 }
 
 // RenderFindings renders findings as a table, or through the configured
@@ -67,8 +67,12 @@ func RenderFindings(r *render.Renderer, findings []Finding) error {
 	}
 	headers := []string{"Pattern", "Token Type", "Commit", "File", "Line", "Secret"}
 	verified := slices.ContainsFunc(findings, func(f Finding) bool { return f.Validity != "" })
+	showVerification := slices.ContainsFunc(findings, func(f Finding) bool { return len(f.Verification) > 0 })
 	if verified {
 		headers = append(headers, "Validity")
+	}
+	if showVerification {
+		headers = append(headers, "Authentication")
 	}
 	table := r.NewTableWriter(headers)
 	for _, finding := range findings {
@@ -81,11 +85,14 @@ func RenderFindings(r *render.Renderer, findings []Finding) error {
 			finding.TokenType,
 			commit,
 			finding.File,
-			fmt.Sprintf("%d", finding.StartLine),
+			findingLine(finding),
 			finding.Secret,
 		}
 		if verified {
 			row = append(row, finding.Validity)
+		}
+		if showVerification {
+			row = append(row, findingText(FormatVerification(finding.Verification)))
 		}
 		table.Append(row)
 	}
@@ -267,14 +274,20 @@ func renderFindingFiles(output *strings.Builder, findings []Finding, home string
 		})
 		writer := tabwriter.NewWriter(output, 0, 4, 2, ' ', 0)
 		for _, finding := range rows {
-			if _, err := fmt.Fprintf(writer, "    %d\t%s\t%s", finding.StartLine, findingText(finding.PatternID), findingText(finding.Secret)); err != nil {
+			if _, err := fmt.Fprintf(writer, "    %s\t%s\t%s", findingLine(finding), findingText(finding.PatternID), findingText(finding.Secret)); err != nil {
 				return err
 			}
 			if finding.Validity != "" {
 				if _, err := fmt.Fprintf(writer, "\t[%s]", findingText(finding.Validity)); err != nil {
 					return err
 				}
+				if len(finding.Verification) > 0 {
+					if _, err := fmt.Fprintf(writer, "\t%s", findingText(FormatVerification(finding.Verification))); err != nil {
+						return err
+					}
+				}
 			}
+
 			if _, err := fmt.Fprintln(writer); err != nil {
 				return err
 			}
@@ -284,6 +297,32 @@ func renderFindingFiles(output *strings.Builder, findings []Finding, home string
 		}
 	}
 	return nil
+}
+
+// FormatVerification includes the endpoint so account identifiers are host-qualified.
+func FormatVerification(results []TokenVerification) string {
+	var parts []string
+	for _, result := range results {
+		text := result.Endpoint + " [" + result.Validity + "]"
+		if user := result.GitHubUser; user != nil {
+			text += fmt.Sprintf(" login=%s id=%d", user.Login, user.ID)
+			if user.Type != "" {
+				text += " type=" + user.Type
+			}
+		}
+		if result.Detail != "" {
+			text += " " + result.Detail
+		}
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, "; ")
+}
+
+func findingLine(finding Finding) string {
+	if finding.FingerprintBasis == "file" {
+		return "-"
+	}
+	return fmt.Sprintf("%d", finding.StartLine)
 }
 
 func writeFindingHeading(output *strings.Builder, r *render.Renderer, heading string) {

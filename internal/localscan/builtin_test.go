@@ -90,6 +90,75 @@ func repeatChar(s string, n int) string {
 	return string(out)
 }
 
+func TestGenericPrivateKeyFormats(t *testing.T) {
+	scanner, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("A", 48)
+	for _, tc := range []struct {
+		name, content string
+		want          bool
+	}{
+		{"pkcs8 PEM", "-----BEGIN PRIVATE KEY-----\n" + body, true}, // gitleaks:allow (synthetic test fixture)
+		{"pkcs8 escaped", `""private_key"": ""-----BEGIN PRIVATE KEY-----\n` + body, true},
+		{"EC PEM", "-----BEGIN EC PRIVATE KEY-----\n" + body, true}, // gitleaks:allow (synthetic test fixture)
+		{"DSA PEM", "-----BEGIN DSA PRIVATE KEY-----\n" + body, true},
+		{"header only", "-----BEGIN PRIVATE KEY-----", false},
+		{"short body", "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("A", 39), false},
+		{"abbreviated body", `-----BEGIN PRIVATE KEY-----\nMIIE...`, false},
+		{"RSA is separate", "-----BEGIN RSA PRIVATE KEY-----\n" + body, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := scanner.ScanFragment(Fragment{Content: tc.content})
+			generic := 0
+			for _, finding := range findings {
+				if finding.PatternID == "generic_private_key" {
+					generic++
+				}
+			}
+			if (generic == 1) != tc.want || generic > 1 {
+				t.Fatalf("generic findings = %d, want match %v", generic, tc.want)
+			}
+		})
+	}
+}
+
+func TestGoogleOAuthClientSecretPattern(t *testing.T) {
+	scanner, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pattern Pattern
+	for _, candidate := range scanner.Patterns {
+		if candidate.ID == "google_oauth_client_secret" {
+			pattern = candidate
+		}
+	}
+	if pattern.Regex == nil {
+		t.Fatal("Google OAuth client secret pattern not found")
+	}
+	secret := "GOCSPX-" + strings.Repeat("a", 24) + "9-_Z"
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"quoted", `client_secret="` + secret + `"`, secret},
+		{"long value", secret + "-tail", secret + "-tail"},
+		{"trailing underscore", secret[:len(secret)-1] + "_", secret[:len(secret)-1] + "_"},
+		{"short value", "GOCSPX-" + strings.Repeat("a", 27), ""},
+		{"placeholder", "GOCSPX-example", ""},
+		{"embedded in word", "x" + secret, ""},
+		{"embedded after underscore", "_" + secret, ""},
+		{"punctuation boundary", "(" + secret + ")", secret},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pattern.Regex.FindString(tc.input); got != tc.want {
+				t.Fatalf("pattern match = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuiltinClassicPATHonorsGithubTokenOverride(t *testing.T) {
 	// The org pattern configuration keys the classic PAT detector by the
 	// "github_token" token type, so BuiltinPatterns() must use that value for

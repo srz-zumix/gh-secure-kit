@@ -70,10 +70,10 @@ type InstallHookOptions struct {
 	Backup bool
 	// Merge inserts the scan block into an existing sh-compatible hook script
 	// instead of replacing it.
-	Merge      bool
-	Verify     bool
-	VerifyHost string
-	Exclude    []string
+	Merge       bool
+	Verify      bool
+	VerifyHosts []string
+	Exclude     []string
 	// LogLevel, when set, is passed as --log-level to the check command the
 	// generated hook runs.
 	LogLevel string
@@ -129,7 +129,7 @@ func HooksDir(repoPath string) (string, error) {
 // place; with opts.Merge an unmanaged sh-compatible hook gets the block
 // inserted after its shebang line.
 func InstallHook(dir, name string, opts InstallHookOptions) (string, error) {
-	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHost)
+	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHosts...)
 	if err != nil {
 		return "", err
 	}
@@ -345,8 +345,8 @@ func scanFlags(logLevel string, verify bool, excludedStatuses []string, githubHo
 	if verify {
 		logFlag += " --verify"
 	}
-	if len(githubHosts) == 1 && githubHosts[0] != "" {
-		logFlag += " --verify-host " + shellquote.Join(githubHosts[0])
+	for _, host := range githubHosts {
+		logFlag += " --verify-host " + shellquote.Join(host)
 	}
 	if len(excludedStatuses) > 0 {
 		logFlag += " --exclude " + shellquote.Join(strings.Join(excludedStatuses, ","))

@@ -4,12 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
 )
 
 // RenderResults writes table, JSON array, or JSON Lines output.
 func RenderResults(writer io.Writer, format string, results []Result) error {
+	return RenderResultsWithFingerprint(writer, format, results, FingerprintNone, "")
+}
+
+// RenderResultsWithFingerprint renders results using the configured fingerprint presentation.
+func RenderResultsWithFingerprint(writer io.Writer, format string, results []Result, method, keyID string) error {
 	if results == nil {
 		results = []Result{}
 	}
@@ -31,15 +39,29 @@ func RenderResults(writer io.Writer, format string, results []Result) error {
 		}
 		return nil
 	case "table":
-		return renderTable(writer, results)
+		return renderTable(writer, results, method, keyID)
 	default:
 		return fmt.Errorf("unsupported output format")
 	}
 }
 
-func renderTable(writer io.Writer, results []Result) error {
+func renderTable(writer io.Writer, results []Result, method, keyID string) error {
 	table := tabwriter.NewWriter(writer, 0, 4, 2, ' ', 0)
-	if _, err := fmt.Fprintln(table, "INPUT\tLOCATION\tREPOSITORY\tFILE\tLINE\tPATTERN\tFINGERPRINT\tDETECTION\tVERIFICATION\tALERT VALIDITY\tDETAIL"); err != nil {
+	headers := []string{"INPUT", "LOCATION", "REPOSITORY", "FILE", "LINE", "PATTERN"}
+	if method != FingerprintNone {
+		headers = append(headers, "FINGERPRINT")
+	}
+	headers = append(headers, "PATTERN MODE", "REPOSITORY STATUS", "REPOSITORY HTTP", "RESOURCE STATUS", "RESOURCE STAGE", "HTTP STATUS", "STRUCTURED STATUS")
+	showContentFormat := slices.ContainsFunc(results, func(result Result) bool { return result.ContentFormat != "" })
+	if showContentFormat {
+		headers = append(headers, "CONTENT FORMAT")
+	}
+	headers = append(headers, "DETECTION", "VERIFICATION", "ALERT VALIDITY", "DETAIL")
+	showVerification := slices.ContainsFunc(results, func(result Result) bool { return len(result.Verification) > 0 })
+	if showVerification {
+		headers = append(headers, "AUTHENTICATION")
+	}
+	if _, err := fmt.Fprintln(table, strings.Join(headers, "\t")); err != nil {
 		return fmt.Errorf("failed to write table results")
 	}
 	for _, result := range results {
@@ -50,11 +72,17 @@ func renderTable(writer io.Writer, results []Result) error {
 			result.Path,
 			result.MatchedLines,
 			result.PatternID,
-			result.Fingerprint,
-			result.DetectionStatus,
-			result.VerificationStatus,
-			result.AlertValidity,
-			result.Detail,
+		}
+		if method != FingerprintNone {
+			fields = append(fields, shortFingerprint(result.Fingerprint))
+		}
+		fields = append(fields, result.PatternMode, result.RepositoryStatus, formatHTTPStatus(result.RepositoryHTTPStatus), result.ResourceStatus, result.ResourceStage, formatHTTPStatus(result.HTTPStatus), result.StructuredStatus)
+		if showContentFormat {
+			fields = append(fields, result.ContentFormat)
+		}
+		fields = append(fields, result.DetectionStatus, result.VerificationStatus, result.AlertValidity, result.Detail)
+		if showVerification {
+			fields = append(fields, localscan.FormatVerification(result.Verification))
 		}
 		for i := range fields {
 			fields[i] = strings.ReplaceAll(fields[i], "\t", `\t`)
@@ -68,7 +96,19 @@ func renderTable(writer io.Writer, results []Result) error {
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("failed to write table results")
 	}
+	if method == FingerprintHMACSHA256 && keyID != "" {
+		if _, err := fmt.Fprintf(writer, "Fingerprint key ID: %s\n", keyID); err != nil {
+			return fmt.Errorf("failed to write table results")
+		}
+	}
 	return nil
+}
+
+func shortFingerprint(fingerprint string) string {
+	if len(fingerprint) > 12 {
+		return fingerprint[:12]
+	}
+	return fingerprint
 }
 
 func formatLocationIndex(index int) string {
@@ -76,4 +116,11 @@ func formatLocationIndex(index int) string {
 		return ""
 	}
 	return fmt.Sprintf("%d", index)
+}
+
+func formatHTTPStatus(status int) string {
+	if status == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d", status)
 }

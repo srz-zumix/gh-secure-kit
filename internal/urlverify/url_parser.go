@@ -1,6 +1,7 @@
 package urlverify
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -18,6 +19,9 @@ const (
 	maxURLLength       = 8192
 	maxURLPathSegments = 128
 )
+
+// ErrCommitURL reports that a commit page URL was given instead of a blob URL.
+var ErrCommitURL = errors.New("commit URLs are not supported; use a blob URL such as https://HOST/OWNER/REPO/blob/<commit-sha>/<path>")
 
 // ParseURL validates and parses a GitHub blob or Secret Scanning alert URL.
 func ParseURL(rawURL string) (*ParsedURL, error) {
@@ -67,6 +71,9 @@ func ParseURL(rawURL string) (*ParsedURL, error) {
 	}
 	if len(parts) == 5 && parts[2] == "security" && parts[3] == "secret-scanning" {
 		return parseAlertURL(host, owner, repo, parts[4])
+	}
+	if len(parts) >= 3 && parts[2] == "commit" {
+		return nil, ErrCommitURL
 	}
 	return nil, fmt.Errorf("URL path is not a supported blob or alert URL")
 }
