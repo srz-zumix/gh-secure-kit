@@ -386,7 +386,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			}
 			accepted := false
 			if span.query {
-				accepted = len(value) <= maxGenericValueLength && generic.accepts(value) && literalQueryCredential(value)
+				accepted = s.acceptsQueryValue(*generic, span.key, value)
 			} else {
 				accepted = s.acceptsGenericValue(*generic, span.key, value, frag.structuredLiteral)
 			}

@@ -22,7 +22,10 @@ var (
 	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
 	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
 	element               = regexp.MustCompile(`<([A-Za-z_][A-Za-z0-9_.-]*)>[ \t]*([A-Za-z0-9+/=_\-.~]+)[ \t]*</([A-Za-z_][A-Za-z0-9_.-]*)>`)
-	confluenceParam       = regexp.MustCompile(`<ac:parameter[ \t]+ac:name=(?:"([A-Za-z_][A-Za-z0-9_.-]*)"|'([A-Za-z_][A-Za-z0-9_.-]*)')[ \t]*>[ \t\r\n]*([A-Za-z0-9+/=_\-.~]+)[ \t\r\n]*</ac:parameter>`)
+	// plistEntry pairs a property list <key> with the <string> value that follows it.
+	plistEntry        = regexp.MustCompile(`<key>[ \t]*([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*</key>\s*<string>[ \t]*([^<\r\n]+?)[ \t]*</string>`)
+	genericValueChars = regexp.MustCompile(`^[A-Za-z0-9+/=_\-.~]+$`)
+	confluenceParam   = regexp.MustCompile(`<ac:parameter[ \t]+ac:name=(?:"([A-Za-z_][A-Za-z0-9_.-]*)"|'([A-Za-z_][A-Za-z0-9_.-]*)')[ \t]*>[ \t\r\n]*([A-Za-z0-9+/=_\-.~]+)[ \t\r\n]*</ac:parameter>`)
 )
 
 type valueSpan struct {
@@ -48,7 +51,7 @@ func containsContextualSecret(text string, keyedOnly bool) bool {
 	for _, span := range contextualValues(text) {
 		value := text[span.start:span.end]
 		if span.query {
-			if literalQueryCredential(value) {
+			if s.acceptsQueryValue(Pattern{}, span.key, value) {
 				return true
 			}
 			continue
@@ -115,6 +118,14 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	for _, m := range element.FindAllStringSubmatchIndex(content, -1) {
 		if content[m[2]:m[3]] == content[m[6]:m[7]] && genericName(content[m[2]:m[3]], content[m[4]:m[5]]) {
 			values = append(values, valueSpan{start: m[4], end: m[5], key: content[m[2]:m[3]]})
+		}
+	}
+	if strings.Contains(content, "<key>") {
+		for _, m := range plistEntry.FindAllStringSubmatchIndex(content, -1) {
+			key, value := content[m[2]:m[3]], content[m[4]:m[5]]
+			if credentialKey(key) || genericName(key, value) && genericValueChars.MatchString(value) {
+				values = append(values, valueSpan{start: m[4], end: m[5], key: key})
+			}
 		}
 	}
 	if strings.Contains(content, "<ac:parameter") {

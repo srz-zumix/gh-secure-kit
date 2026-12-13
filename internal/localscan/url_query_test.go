@@ -22,6 +22,11 @@ func TestURLQueryCredentials(t *testing.T) {
 		{"raw_encoding_and_equals", root + "/hook?token=x%26y%23z=", "x%26y%23z="},
 		{"provider_shaped", root + "/hook?token=" + testGitHubToken, testGitHubToken},
 		{"empty", root + "/hook?token=", ""},
+		{"named_token", root + "/webhook?repo_token=z5M2b7K4q9S3x6T8", "z5M2b7K4q9S3x6T8"},                      // gitleaks:allow (synthetic test fixture)
+		{"named_secret_after_ampersand", root + "/hook?mode=y&app-secret=z5M2b7K4q9S3x6T8", "z5M2b7K4q9S3x6T8"}, // gitleaks:allow (synthetic test fixture)
+		{"named_token_short", root + "/webhook?repo_token=xxx", ""},
+		{"named_token_placeholder", root + "/webhook?repo_token=YOUR_REPO_TOKEN_1234", ""},
+		{"named_token_low_entropy", root + "/webhook?page_token=aaaaaaaaaaaaaaaa1", ""},
 		{"unrelated", root + "/hook?mode=x&token_hint=z5M2b7K4q9S3x6T8", ""}, // gitleaks:allow (synthetic test fixture)
 		{"path", root + "/api_key=z5M2b7K4q9S3x6T8", ""},                     // gitleaks:allow (synthetic test fixture)
 		{"host", "https://api_key=z5M2b7K4q9S3x6T8.invalid/", ""},

@@ -25,6 +25,7 @@ func BuiltinPatterns() []Pattern {
 		// Match the entire URL-safe run rather than leaving a longer secret's suffix exposed.
 		mustPattern("google_oauth_client_secret", "google_oauth_client_secret", "Google OAuth Client Secret", `\bGOCSPX-[0-9A-Za-z_-]{28,}`),
 		mustPattern("slack_token", "slack_token", "Slack Token", `(?:xoxe\.)?xox[baprs]-[0-9A-Za-z-]{10,250}`),
+		mustPattern("slack_app_token", "slack_app_token", "Slack App-Level Token", `xapp-[0-9]+-[0-9A-Za-z]+-[0-9]+-[0-9A-Za-z]+`),
 		mustPattern("slack_webhook_url", "slack_webhook_url", "Slack Webhook URL", `https://hooks\.slack\.com/services/T[0-9A-Za-z]{8,10}/B[0-9A-Za-z]{8,10}/[0-9A-Za-z]{24}`),
 		mustPattern("stripe_api_key", "stripe_api_key", "Stripe API Key", `(sk|rk)_(live|test)_[0-9a-zA-Z]{24,247}`),
 		mustPattern("sendgrid_api_key", "sendgrid_api_key", "SendGrid API Key", `SG\.[0-9A-Za-z_-]{22}\.[0-9A-Za-z_-]{43}`),

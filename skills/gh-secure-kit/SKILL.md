@@ -2240,9 +2240,9 @@ requested. Results describe the check at that moment:
   are not verified and JWTs are never declared `active` by this check.
 - `unsupported`: no verifier exists, including custom or overridden patterns.
 
-AWS credentials, Google API keys, Google OAuth client secrets, Slack webhook
-URLs, PyPI tokens, Azure storage keys, private keys, and GitHub refresh tokens
-are unsupported. AWS key IDs and secret keys are not paired.
+AWS credentials, Google API keys, Google OAuth client secrets, Slack app-level
+tokens, Slack webhook URLs, PyPI tokens, Azure storage keys, private keys, and
+GitHub refresh tokens are unsupported. AWS key IDs and secret keys are not paired.
 
 To verify GitHub tokens against GitHub Enterprise Server, use the optional
 `--verify-host HOST` with `--verify` (default: no selected hosts, which uses `github.com`).
@@ -2636,8 +2636,13 @@ Raw matches receive a fingerprint only when their value boundaries are known.
 - `generic_api_key` detects high-entropy assignments to credential-like
   identifiers in YAML/Unity, JSON, C# and XML. It ignores common placeholders,
   hash-related fields, and sequences, and yields to overlapping dedicated
-  patterns. Named `ac:parameter` values in Confluence storage XML and
-  identifiers ending in `key` are also candidates. Values can be
+  patterns. Named `ac:parameter` values in Confluence storage XML, property
+  list `<string>` values following a credential-like `<key>`, and
+  identifiers ending in `key` are also candidates. In URL query
+  strings, values of credential keys such as `token` are checked as literals,
+  and values of keys ending in a sensitive word, such as `repo_token`, must
+  pass the same length and entropy checks; keys that only contain one, such as
+  `token_hint`, are ignored. Values can be
   16–1024 bytes; candidates above a separate 4096-byte safety limit are
   reported in `verify` diagnostics, not truncated to produce a fingerprint.
   As an exception, the `psp2PackagePassword` value directly under

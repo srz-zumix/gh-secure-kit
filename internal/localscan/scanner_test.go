@@ -168,6 +168,11 @@ func TestGenericContextPolicy(t *testing.T) {
 		want       bool
 	}{
 		{"named_confluence_parameter_provides_context", `<ac:parameter ac:name="token">` + value + `</ac:parameter>`, true},
+		{"plist_key_provides_context", "<key>SLACK_APP_TOKEN</key>\n\t<string>" + value + "</string>", true},
+		{"plist_credential_key_accepts_literal", "<key>Password</key><string>p9Q!literal</string>", true},
+		{"plist_placeholder_is_ignored", "<key>SLACK_APP_TOKEN</key>\n\t<string>xapp-xxx</string>", false},
+		{"plist_unrelated_key_lacks_context", "<key>CFBundleName</key>\n\t<string>" + value + "</string>", false},
+		{"plist_description_is_not_a_value", "<key>ApiKeyDescription</key>\n\t<string>Used 4 times by App 2</string>", false},
 		{"arbitrary_html_attribute_lacks_context", `<meta content="` + value + `">`, false},
 		{"short_constant_keeps_minimum_length", `const string Key = "abcd1234efgh";`, false}, // gitleaks:allow (synthetic test fixture)
 		{"container_image_tag_is_not_a_credential", `image: registry.example.invalid/fixture:` + strings.Repeat("a012345678", 4), false},

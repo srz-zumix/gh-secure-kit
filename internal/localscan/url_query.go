@@ -39,7 +39,7 @@ func urlQueryValues(text string) (urls, values []valueSpan) {
 		for param := range strings.SplitSeq(text[offset:end], "&") {
 			key, value, found := strings.Cut(param, "=")
 			if found && value != "" {
-				if decoded, err := url.PathUnescape(key); err == nil && urlQueryKey(decoded) && credentialKey(decoded) {
+				if decoded, err := url.PathUnescape(key); err == nil && urlQueryKey(decoded) && (credentialKey(decoded) || queryCredentialName(decoded, value)) {
 					values = append(values, valueSpan{
 						start: offset + len(key) + 1, end: offset + len(param), key: decoded, query: true,
 					})
@@ -88,6 +88,21 @@ func urlQueryKey(key string) bool {
 	return true
 }
 
+// queryCredentialName accepts keys ending in a sensitive word, such as repo_token,
+// while rejecting keys that only mention one, such as token_hint.
+func queryCredentialName(key, value string) bool {
+	if !genericName(key, value) {
+		return false
+	}
+	clean := identifierClean.Replace(strings.ToLower(key))
+	for _, word := range sensitiveNames {
+		if strings.HasSuffix(clean, word) {
+			return true
+		}
+	}
+	return strings.HasSuffix(clean, "key")
+}
+
 func literalQueryCredential(value string) bool {
 	if decoded, err := url.PathUnescape(value); err == nil {
 		value = decoded
@@ -95,11 +110,26 @@ func literalQueryCredential(value string) bool {
 	return literalCredential(value)
 }
 
+// acceptsQueryValue applies literal checks to exact credential keys and the
+// high-entropy generic checks to other credential-like keys such as repo_token.
+func (s *Scanner) acceptsQueryValue(p Pattern, key, value string) bool {
+	if len(value) > maxGenericValueLength || !p.accepts(value) {
+		return false
+	}
+	if credentialKey(key) {
+		return literalQueryCredential(value)
+	}
+	if decoded, err := url.PathUnescape(value); err == nil {
+		value = decoded
+	}
+	return s.acceptsGeneric(p, key, value)
+}
+
 // ContainsURLQueryCredential is also used to redact copied report text.
 func ContainsURLQueryCredential(text string) bool {
 	_, values := urlQueryValues(text)
 	for _, span := range values {
-		if literalQueryCredential(text[span.start:span.end]) {
+		if (&Scanner{}).acceptsQueryValue(Pattern{}, span.key, text[span.start:span.end]) {
 			return true
 		}
 	}

@@ -16,6 +16,7 @@ func TestBuiltinPatternsMatch(t *testing.T) {
 		{"aws_access_key_id", "AKIA" + repeatChar("A", 16)},
 		{"google_api_key", "AIza" + repeatChar("A", 35)},
 		{"slack_token", "xoxb-1234567890-abcdefghij"},
+		{"slack_app_token", "xapp-1-A0FIXTURE00-1234567890123-" + repeatChar("0f", 32)},
 		{"jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"},
 		{"rsa_private_key", "-----BEGIN RSA PRIVATE KEY-----\n" + repeatChar("MIIEow", 12) + "\n-----END RSA PRIVATE KEY-----"},
 	}

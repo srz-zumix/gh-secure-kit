@@ -26,6 +26,7 @@ func TestSanitizerSanitizeString(t *testing.T) {
 		{name: "encoded token hides containing value", input: "/blob/" + encoded, want: "[REDACTED]"},
 		{name: "plain and encoded tokens", input: token + " " + encoded, want: "[REDACTED]"},
 		{name: "plain and nested encoded tokens", input: token + " " + url.QueryEscape(encoded), want: "[REDACTED]"},
+		{name: "named query token redacted", input: "https://example.invalid/webhook?repo_token=z5M2b7K4q9S3x6T8", want: "[REDACTED]"}, // gitleaks:allow (synthetic test fixture)
 		{name: "normal input retained", input: "ordinary-value", want: "ordinary-value"},
 		{name: "terminal controls escaped", input: "line\nnext\x1b", want: `line\u000anext\u001b`},
 		{name: "empty string", input: "", want: ""},
