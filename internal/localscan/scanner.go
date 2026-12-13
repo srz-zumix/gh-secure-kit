@@ -159,6 +159,21 @@ func (s *Scanner) builtinPattern(id string) *Pattern {
 
 // ScanFragment scans a single fragment against all enabled patterns and
 // returns any findings that are not covered by the allowlist.
+// splitPatterns returns copies of the scanner restricted to builtin and
+// configured patterns respectively.
+func (s *Scanner) splitPatterns() (*Scanner, *Scanner) {
+	builtin, configured := *s, *s
+	builtin.Patterns, configured.Patterns = nil, nil
+	for _, p := range s.Patterns {
+		if p.Source == "builtin" {
+			builtin.Patterns = append(builtin.Patterns, p)
+		} else {
+			configured.Patterns = append(configured.Patterns, p)
+		}
+	}
+	return &builtin, &configured
+}
+
 func (s *Scanner) ScanFragment(frag Fragment) []Finding {
 	return s.scanFragmentContent(frag, frag.Content, nil)
 }

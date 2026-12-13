@@ -192,6 +192,10 @@ func literalStructuredCredential(value string) bool {
 	case "password", "passwd", "passphrase", "secret", "token", "null", "~":
 		return false
 	}
+	// A value that is entirely an Actions expression references a stored secret.
+	if trimmed := strings.TrimSpace(value); strings.HasPrefix(trimmed, "${{") && strings.HasSuffix(trimmed, "}}") {
+		return false
+	}
 	placeholder := credentialPlaceholderValue(value)
 	if strings.Contains(value, "<%") && strings.HasPrefix(strings.TrimSpace(value), "<") &&
 		strings.HasSuffix(strings.TrimSpace(value), ">") {
@@ -208,7 +212,7 @@ func ContainsKeyedCredential(key, value string) bool {
 // ContainsStructuredSecret checks a parsed structured scalar together with its key.
 func ContainsStructuredSecret(key, value string) bool {
 	return (credentialKey(key) && literalStructuredCredential(value)) ||
-		(&Scanner{}).acceptsGenericValue(Pattern{}, key, value, true)
+		(genericName(key, value) && (&Scanner{}).acceptsGenericValue(Pattern{}, key, value, true))
 }
 
 func genericName(key, value string) bool {

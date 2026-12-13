@@ -322,14 +322,28 @@ func (s *contentScan) value(frag Fragment, value, key string, depth int) {
 			}
 		}
 	}
+	scanner := s.scanner
 	if keyedCredential && value != "" {
+		if frag.Content != value {
+			// Configured detectors keep the key context of the synthesized
+			// field; builtin detectors scan the bare value below.
+			builtin, configured := scanner.splitPatterns()
+			if len(configured.Patterns) > 0 {
+				s.emit(configured, frag)
+				scanner = builtin
+			}
+		}
 		frag.credentialKey = key
 		frag.Content, frag.blockShift = value, 0
 		frag.columnOffset = 0
 	} else if frag.Content != value {
 		frag.curlValue = strings.TrimSpace(value)
 	}
-	for _, finding := range s.scanner.ScanFragment(frag) {
+	s.emit(scanner, frag)
+}
+
+func (s *contentScan) emit(scanner *Scanner, frag Fragment) {
+	for _, finding := range scanner.ScanFragment(frag) {
 		finding.blockValue = frag.blockValue
 		if frag.blockPosition != nil {
 			finding.StartLine, finding.StartColumn = frag.blockPosition(finding.startOffset - frag.blockShift)

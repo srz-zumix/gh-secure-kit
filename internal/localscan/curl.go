@@ -182,6 +182,8 @@ func appendCurlPasswords(out []valueSpan, text string, words []curlWord) []value
 				return out
 			}
 			arg, offset = word(i), words[i].start
+		case strings.HasPrefix(arg, "-u") && !strings.HasPrefix(arg, "--"):
+			arg, offset = arg[len("-u"):], offset+len("-u")
 		case strings.HasPrefix(arg, "--user="):
 			arg, offset = arg[len("--user="):], offset+len("--user=")
 		case arg == "--":
@@ -192,7 +194,8 @@ func appendCurlPasswords(out []valueSpan, text string, words []curlWord) []value
 		case strings.HasPrefix(arg, "-"):
 			switch arg {
 			case "-s", "-S", "-sS", "-Ss", "-f", "-fsS", "-L", "-k", "-v", "-I", "-i",
-				"--silent", "--show-error", "--fail", "--location", "--insecure", "--verbose", "--head", "--include":
+				"--compressed", "-g", "--globoff", "-N", "--no-buffer", "-#", "--progress-bar", "-O", "--remote-name", "-J", "--remote-header-name",
+				"--http1.1", "--http2", "-4", "-6", "--ipv4", "--ipv6", "--silent", "--show-error", "--fail", "--location", "--insecure", "--verbose", "--head", "--include":
 			case "-X", "-H", "-d", "-o", "-A", "-b", "-c", "-F", "-T", "--url", "--request", "--header",
 				"--data", "--data-raw", "--data-binary", "--data-urlencode", "--output", "--user-agent", "--cookie", "--cookie-jar", "--form", "--upload-file",
 				"-e", "-m", "-w", "-x", "-E", "--referer", "--max-time", "--write-out", "--proxy", "--cert", "--cacert", "--key",
