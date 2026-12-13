@@ -81,7 +81,7 @@ func overlapsSortedValues(spans []valueSpan, start, end int) bool {
 
 func urlQueryKey(key string) bool {
 	for _, c := range key {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_.-", c)) {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("_.-", c) {
 			return false
 		}
 	}

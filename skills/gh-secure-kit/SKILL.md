@@ -143,7 +143,6 @@ gh secure-kit                      # Root command
 │   │   └── update                 # Update push protection configurations
 │   ├── scan-history               # Get secret scanning scan history
 │   └── verify                     # Scan GitHub blob and alert URLs for secrets
-│       └── check                  # Scan URL or JSON/JSONL input records
 ├── recommended                    # Recommended security settings subcommands
 │   ├── check                      # Check a repository or organization against recommended settings
 │   ├── apply                      # Apply fixes for failing recommendations

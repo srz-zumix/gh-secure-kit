@@ -37,11 +37,11 @@ func TestGitHubAPIRepositoryStatus(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v3/repos/example/active":
-			fmt.Fprint(writer, `{"archived":false}`)
+			_, _ = fmt.Fprint(writer, `{"archived":false}`)
 		case "/api/v3/repos/example/archive":
-			fmt.Fprint(writer, `{"archived":true}`)
+			_, _ = fmt.Fprint(writer, `{"archived":true}`)
 		case "/api/v3/repos/example/invalid":
-			fmt.Fprint(writer, `{}`)
+			_, _ = fmt.Fprint(writer, `{}`)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -69,7 +69,7 @@ func TestGitHubAPIResolutionReportsFailureStage(t *testing.T) {
 			return
 		}
 		writer.WriteHeader(http.StatusUnprocessableEntity)
-		fmt.Fprint(writer, "sensitive response text")
+		_, _ = fmt.Fprint(writer, "sensitive response text")
 	}))
 	defer server.Close()
 	_, found, status, err := testAPI(server).ResolveCommit(context.Background(), "example", "repo", "main")
@@ -86,7 +86,7 @@ func TestGitHubAPIReadsAlertMetadataWithoutRetainingSecret(t *testing.T) {
 		if request.URL.Path != "/api/v3/repos/owner/repo/secret-scanning/alerts/7" {
 			t.Errorf("alert path = %q", request.URL.Path)
 		}
-		fmt.Fprintf(writer, `{"validity":"active","secret":%q}`, secret)
+		_, _ = fmt.Fprintf(writer, `{"validity":"active","secret":%q}`, secret)
 	}))
 	defer server.Close()
 
@@ -103,11 +103,11 @@ func TestGitHubAPIAllowListsAlertValidity(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v3/repos/owner/repo/secret-scanning/alerts/7":
-			fmt.Fprint(writer, `{"validity":"unknown"}`)
+			_, _ = fmt.Fprint(writer, `{"validity":"unknown"}`)
 		case "/api/v3/repos/owner/repo/secret-scanning/alerts/8":
-			fmt.Fprint(writer, `{"validity":"unexpected-value"}`)
+			_, _ = fmt.Fprint(writer, `{"validity":"unexpected-value"}`)
 		case "/api/v3/repos/owner/repo/secret-scanning/alerts/9":
-			fmt.Fprint(writer, `{}`)
+			_, _ = fmt.Fprint(writer, `{}`)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -139,16 +139,16 @@ func TestGitHubAPIListsAllAlertLocationPages(t *testing.T) {
 		}
 		switch request.URL.Query().Get("page") {
 		case "1":
-			fmt.Fprint(writer, "[")
+			_, _ = fmt.Fprint(writer, "[")
 			for index := range alertLocationsPageSize {
 				if index > 0 {
-					fmt.Fprint(writer, ",")
+					_, _ = fmt.Fprint(writer, ",")
 				}
-				fmt.Fprint(writer, `{"type":"commit","details":{"commit_sha":"`+strings.Repeat("a", 40)+`","path":"file.txt","start_line":1,"end_line":2}}`)
+				_, _ = fmt.Fprint(writer, `{"type":"commit","details":{"commit_sha":"`+strings.Repeat("a", 40)+`","path":"file.txt","start_line":1,"end_line":2}}`)
 			}
-			fmt.Fprint(writer, "]")
+			_, _ = fmt.Fprint(writer, "]")
 		case "2":
-			fmt.Fprint(writer, `[{"type":"issue_body","details":{}}]`)
+			_, _ = fmt.Fprint(writer, `[{"type":"issue_body","details":{}}]`)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -168,19 +168,19 @@ func TestGitHubAPIListsAllAlertLocationPages(t *testing.T) {
 func TestGitHubAPIKeepsPartialAlertLocationsOnPageFailure(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Query().Get("page") == "1" {
-			fmt.Fprint(writer, "[")
+			_, _ = fmt.Fprint(writer, "[")
 			for index := range alertLocationsPageSize {
 				if index > 0 {
-					fmt.Fprint(writer, ",")
+					_, _ = fmt.Fprint(writer, ",")
 				}
-				fmt.Fprint(writer, `{"type":"issue_body","details":{}}`)
+				_, _ = fmt.Fprint(writer, `{"type":"issue_body","details":{}}`)
 			}
-			fmt.Fprint(writer, "]")
+			_, _ = fmt.Fprint(writer, "]")
 			return
 		}
 		writer.Header().Set("X-RateLimit-Remaining", "0")
 		writer.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(writer, testGitHubToken())
+		_, _ = fmt.Fprint(writer, testGitHubToken())
 	}))
 	defer server.Close()
 
@@ -198,7 +198,7 @@ func TestGitHubAPIKeepsPartialAlertLocationsOnPageFailure(t *testing.T) {
 
 func TestGitHubAPIRejectsNullAlertResponses(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		fmt.Fprint(writer, "null")
+		_, _ = fmt.Fprint(writer, "null")
 	}))
 	defer server.Close()
 	api := testAPI(server)
@@ -220,12 +220,12 @@ func TestGitHubAPIResolvesBranchTagAndRejectsAmbiguousRef(t *testing.T) {
 		switch request.URL.Path {
 		case "/api/v3/repos/owner/repo/git/ref/heads/main":
 			branchRequests.Add(1)
-			fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, branchSHA)
+			_, _ = fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, branchSHA)
 		case "/api/v3/repos/owner/repo/git/ref/tags/main":
 			tagRequests.Add(1)
-			fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"tag"}}`, tagSHA)
+			_, _ = fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"tag"}}`, tagSHA)
 		case "/api/v3/repos/owner/repo/git/tags/" + tagSHA:
-			fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, commitSHA)
+			_, _ = fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, commitSHA)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -249,9 +249,9 @@ func TestGitHubAPIResolvesAnnotatedTagToCommit(t *testing.T) {
 		case "/api/v3/repos/owner/repo/git/ref/heads/v1":
 			http.NotFound(writer, request)
 		case "/api/v3/repos/owner/repo/git/ref/tags/v1":
-			fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"tag"}}`, tagSHA)
+			_, _ = fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"tag"}}`, tagSHA)
 		case "/api/v3/repos/owner/repo/git/tags/" + tagSHA:
-			fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, commitSHA)
+			_, _ = fmt.Fprintf(writer, `{"object":{"sha":%q,"type":"commit"}}`, commitSHA)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -284,7 +284,7 @@ func TestGitHubAPIReadsAndDeduplicatesFileContent(t *testing.T) {
 		if request.Header.Get("Authorization") != "Bearer dummy-token" {
 			t.Errorf("Authorization header was not host-scoped bearer auth")
 		}
-		fmt.Fprintf(writer, `{"type":"file","encoding":"base64","size":%d,"content":%q}`, len(content), encoded)
+		_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"base64","size":%d,"content":%q}`, len(content), encoded)
 	}))
 	defer server.Close()
 
@@ -331,7 +331,7 @@ func TestGitHubAPIReadsLargeRawText(t *testing.T) {
 				switch request.Header.Get("Accept") {
 				case "application/vnd.github+json":
 					metadataRequests.Add(1)
-					fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`, size, blobSHA)
+					_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`, size, blobSHA)
 				case "application/vnd.github.raw+json":
 					rawRequests.Add(1)
 					_, _ = writer.Write(content)
@@ -368,7 +368,7 @@ func TestEngineScansSelectedLinesOfLargeRawJSON(t *testing.T) {
 			"/api/v3/repos/owner/repo/git/ref/tags/" + commitSHA:
 			http.NotFound(writer, request)
 		case "/api/v3/repos/owner/repo/commits/" + commitSHA:
-			fmt.Fprintf(writer, `{"sha":%q}`, commitSHA)
+			_, _ = fmt.Fprintf(writer, `{"sha":%q}`, commitSHA)
 		case "/api/v3/repos/owner/repo/contents/data.json":
 			if request.URL.Query().Get("ref") != commitSHA {
 				t.Error("content request was not pinned to the requested commit")
@@ -376,7 +376,7 @@ func TestEngineScansSelectedLinesOfLargeRawJSON(t *testing.T) {
 			switch request.Header.Get("Accept") {
 			case "application/vnd.github+json":
 				metadataRequests.Add(1)
-				fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(content), blobSHA)
+				_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(content), blobSHA)
 			case "application/vnd.github.raw+json":
 				rawRequests.Add(1)
 				_, _ = writer.Write(content)
@@ -439,7 +439,7 @@ func TestGitHubAPIRawContentFailures(t *testing.T) {
 				switch request.Header.Get("Accept") {
 				case "application/vnd.github+json":
 					metadataRequests.Add(1)
-					fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`, test.size, test.sha)
+					_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`, test.size, test.sha)
 				case "application/vnd.github.raw+json":
 					rawRequests.Add(1)
 					_, _ = writer.Write(test.raw)
@@ -480,20 +480,20 @@ func TestGitHubAPIPKCS12Classification(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v3/repos/example/repo/commits/" + commitSHA:
-			fmt.Fprintf(writer, `{"sha":%q}`, commitSHA)
+			_, _ = fmt.Fprintf(writer, `{"sha":%q}`, commitSHA)
 		case "/api/v3/repos/example/repo/contents/identity.bin":
-			fmt.Fprintf(writer, `{"type":"file","encoding":"base64","size":%d,"content":%q}`,
+			_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"base64","size":%d,"content":%q}`,
 				len(pfx), base64.StdEncoding.EncodeToString(pfx))
 		case "/api/v3/repos/example/repo/contents/identity.pfx":
 			if request.Header.Get("Accept") == "application/vnd.github.raw+json" {
 				_, _ = writer.Write(pfx)
 			} else {
-				fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(pfx), blobSHA)
+				_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(pfx), blobSHA)
 			}
 		case "/api/v3/repos/example/repo/secret-scanning/alerts/1":
-			fmt.Fprint(writer, `{"validity":"inactive"}`)
+			_, _ = fmt.Fprint(writer, `{"validity":"inactive"}`)
 		case "/api/v3/repos/example/repo/secret-scanning/alerts/1/locations":
-			fmt.Fprintf(writer, `[{"type":"commit","details":{"commit_sha":%q,"path":"identity.pfx","start_line":1,"end_line":1}}]`, commitSHA)
+			_, _ = fmt.Fprintf(writer, `[{"type":"commit","details":{"commit_sha":%q,"path":"identity.pfx","start_line":1,"end_line":1}}]`, commitSHA)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -538,7 +538,7 @@ func TestGitHubAPIRawFailureDoesNotFollowRedirectOrExposeBody(t *testing.T) {
 	sensitive := testGitHubToken()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Accept") == "application/vnd.github+json" {
-			fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`,
+			_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q,"content":""}`,
 				len(sensitive), plumbing.ComputeHash(plumbing.BlobObject, []byte(sensitive)).String())
 			return
 		}
@@ -563,7 +563,7 @@ func TestGitHubAPIRawPartialResponseIsNotCached(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Accept") == "application/vnd.github+json" {
 			metadataRequests.Add(1)
-			fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(content), blobSHA)
+			_, _ = fmt.Fprintf(writer, `{"type":"file","encoding":"none","size":%d,"sha":%q}`, len(content), blobSHA)
 			return
 		}
 		rawRequests.Add(1)
@@ -602,7 +602,7 @@ func TestGitHubAPIRejectsUnsupportedFileContent(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-				fmt.Fprint(writer, test.body)
+				_, _ = fmt.Fprint(writer, test.body)
 			}))
 			defer server.Close()
 			api := testAPI(server)
@@ -624,7 +624,7 @@ func TestGitHubAPIDoesNotFollowRedirectsOrExposeErrorBody(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Location", target.URL+"/collect")
 		writer.WriteHeader(http.StatusFound)
-		fmt.Fprint(writer, token)
+		_, _ = fmt.Fprint(writer, token)
 	}))
 	defer server.Close()
 

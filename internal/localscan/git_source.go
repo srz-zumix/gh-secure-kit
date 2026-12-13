@@ -345,11 +345,11 @@ func fragmentsForCommit(c *object.Commit) ([]Fragment, error) {
 				}
 				toLine += countLines(content)
 			}
-			if len(added) > 0 {
-				base.lines = added
-				if frag, ok := base.withContent(destination.String()); ok {
-					frags = append(frags, frag)
-				}
+		}
+		if len(added) > 0 {
+			base.lines = added
+			if frag, ok := base.withContent(destination.String()); ok {
+				frags = append(frags, frag)
 			}
 		}
 	}

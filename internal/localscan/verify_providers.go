@@ -1,7 +1,6 @@
 package localscan
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -76,29 +75,15 @@ func githubVerificationURL(host string) (string, error) {
 			endpoint.Host = net.JoinHostPort("api.github.com", port)
 		}
 		endpoint.Path = "/user"
+	} else if strings.HasSuffix(hostname, ".ghe.com") {
+		if !strings.HasPrefix(hostname, "api.") {
+			endpoint.Host = "api." + endpoint.Host
+		}
+		endpoint.Path = "/user"
 	} else {
 		endpoint.Path = "/api/v3/user"
 	}
 	return endpoint.String(), nil
-}
-
-func verifyToken(ctx context.Context, client *http.Client, pattern, secret, githubEndpoint string) string {
-	if pattern == "jwt" {
-		return verifyTokenAt(ctx, client, pattern, secret, "offline")
-	}
-	provider, ok := verificationProviders[pattern]
-	if !ok {
-		return ValidityUnsupported
-	}
-	endpoint := provider.url
-	if provider.github {
-		var err error
-		endpoint, err = providerVerificationEndpoint(pattern, githubEndpoint)
-		if err != nil {
-			return ValidityUnknown
-		}
-	}
-	return verifyTokenAt(ctx, client, pattern, secret, endpoint)
 }
 
 func verifyJWTExpiry(secret string, now time.Time) string {

@@ -738,12 +738,10 @@ func (e *Engine) processAlert(ctx context.Context, scanner *localscan.Scanner, a
 		if fetchErr != nil {
 			locationBase.ResourceStage = "contents"
 			locationBase.ResourceStatus = resourceFailureStatus(fetchErr, fileStatus)
-			detectionStatus := StatusFetchError
+			detectionStatus := apiFailureStatus(fetchErr)
 			if errors.Is(fetchErr, errUnsupportedContent) {
 				detectionStatus = StatusBinaryUnsupported
 				locationBase.ResourceStatus = "binary_or_unsupported"
-			} else {
-				detectionStatus = apiFailureStatus(fetchErr)
 			}
 			detail := safeAPIError(fetchErr)
 			if detectionStatus == StatusBinaryUnsupported {

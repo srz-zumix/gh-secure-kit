@@ -297,7 +297,7 @@ func (s *contentScan) value(frag Fragment, value, key string, depth int) {
 				}
 			}
 		}
-		if decoded := unescapeLayer(value); decoded != value && !(frag.literalBase64 && keyedCredential) {
+		if decoded := unescapeLayer(value); decoded != value && (!frag.literalBase64 || !keyedCredential) {
 			child := frag
 			child.DecodePath = decodeStep(frag.DecodePath, "escape")
 			child.Content = decoded
@@ -426,7 +426,7 @@ func decodeBase64Text(value string) string {
 	}
 	for i := range len(value) {
 		c := value[i]
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("+/-_=\r\n", rune(c))) {
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') && !strings.ContainsRune("+/-_=\r\n", rune(c)) {
 			return ""
 		}
 	}

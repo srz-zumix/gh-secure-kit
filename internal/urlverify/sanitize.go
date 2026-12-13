@@ -3,7 +3,6 @@ package urlverify
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 	"unicode"
@@ -37,20 +36,26 @@ func (s *Sanitizer) SanitizeString(text string) string {
 		return text
 	}
 	result := s.sanitizePlain(text)
-
-	encoded := text
-	for range 8 {
-		decoded, err := url.PathUnescape(encoded)
-		if err != nil {
-			decoded, err = url.QueryUnescape(encoded)
+	if result == redactedValue {
+		return result
+	}
+	// Decode path and form encodings independently and leniently so a stray
+	// '%' or '+' elsewhere in the value cannot hide an encoded secret.
+	for _, form := range []bool{false, true} {
+		encoded := text
+		for range 8 {
+			decoded := lenientUnescape(encoded, form)
+			if decoded == encoded {
+				break
+			}
+			if s.sanitizePlain(decoded) != decoded {
+				return redactedValue
+			}
+			encoded = decoded
 		}
-		if err != nil || decoded == encoded {
-			break
-		}
-		if s.sanitizePlain(decoded) != decoded {
-			return redactedValue
-		}
-		encoded = decoded
+	}
+	if s.scanner != nil && s.scanner.ContainsDecodedSecret(text) {
+		return redactedValue
 	}
 	return escapeControls(result)
 }
@@ -76,11 +81,7 @@ func (s *Sanitizer) sanitizePlain(text string) string {
 func (s *Sanitizer) SanitizeValue(value interface{}) interface{} {
 	switch v := value.(type) {
 	case string:
-		safe := s.SanitizeString(v)
-		if s.scanner != nil && s.scanner.ContainsDecodedSecret(safe) {
-			return redactedValue
-		}
-		return safe
+		return s.SanitizeString(v)
 	case map[string]interface{}:
 		return s.SanitizeMap(v)
 	case []interface{}:
@@ -138,4 +139,38 @@ func escapeControls(value string) string {
 		result.WriteRune(r)
 	}
 	return result.String()
+}
+
+// lenientUnescape decodes valid percent escapes and leaves malformed ones intact.
+// When form is true, '+' is also decoded as a space.
+func lenientUnescape(text string, form bool) string {
+	var result strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '%' && i+2 < len(text) && isHex(text[i+1]) && isHex(text[i+2]):
+			result.WriteByte(unhex(text[i+1])<<4 | unhex(text[i+2]))
+			i += 2
+		case c == '+' && form:
+			result.WriteByte(' ')
+		default:
+			result.WriteByte(c)
+		}
+	}
+	return result.String()
+}
+
+func isHex(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+func unhex(c byte) byte {
+	switch {
+	case c >= 'a':
+		return c - 'a' + 10
+	case c >= 'A':
+		return c - 'A' + 10
+	default:
+		return c - '0'
+	}
 }

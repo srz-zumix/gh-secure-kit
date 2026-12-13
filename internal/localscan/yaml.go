@@ -129,6 +129,7 @@ func (s *contentScan) yamlDocument(frag Fragment) bool {
 		frag.literalBase64 = true
 		s.genericExempt = unityGenericExemptions(frag.FilePath, node)
 		s.yamlNode(frag, node, source, ends, "", false, false, 0)
+		s.yamlUnscanned(frag, node, source, make(map[int]bool))
 	}
 	return true
 }
@@ -235,4 +236,53 @@ func rawYAMLValueBounded(text string, finding Finding) bool {
 	// A fixed-length regex may match only a prefix of a longer token.
 	return (finding.startOffset == 0 || strings.ContainsRune(" \t\r\n\"'=:,[{", rune(text[finding.startOffset-1]))) &&
 		(finding.endOffset == len(text) || strings.ContainsRune(" \t\r\n\"',;]}", rune(text[finding.endOffset])))
+}
+
+// yamlUnscanned scans source regions that decoded values do not cover: comments
+// and the keys of mappings whose values are containers.
+func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []string, seen map[int]bool) {
+	if node == nil || node.Kind == yaml.AliasNode {
+		return
+	}
+	for _, comment := range []string{node.HeadComment, node.LineComment, node.FootComment} {
+		for text := range strings.SplitSeq(comment, "\n") {
+			text = strings.TrimSpace(text)
+			if text == "" {
+				continue
+			}
+			for index, line := range source {
+				column := strings.Index(line, text)
+				if column < 0 || seen[index] || !strings.HasPrefix(text, "#") {
+					continue
+				}
+				seen[index] = true
+				s.yamlRaw(frag, text, index+1, column+1)
+				break
+			}
+		}
+	}
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k, v := node.Content[i], node.Content[i+1]
+			if k.Kind == yaml.ScalarNode && v.Kind != yaml.ScalarNode && v.Kind != yaml.AliasNode {
+				s.yamlRaw(frag, k.Value, k.Line, k.Column)
+			}
+		}
+	}
+	for _, child := range node.Content {
+		s.yamlUnscanned(frag, child, source, seen)
+	}
+}
+
+func (s *contentScan) yamlRaw(frag Fragment, text string, line, column int) {
+	line = fragmentLine(frag, line)
+	if text == "" || !s.includes(line) {
+		return
+	}
+	child := frag
+	child.Content, child.Line = text, line
+	child.sourceColumn, child.columnOffset = column, -1
+	child.blockPosition, child.blockValue = nil, false
+	child.literalBase64 = false
+	s.results = append(s.results, s.scanner.ScanFragment(child)...)
 }

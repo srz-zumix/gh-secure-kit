@@ -346,14 +346,6 @@ func providerVerificationEndpoint(pattern, githubEndpoint string) (string, error
 	return parsed.String(), nil
 }
 
-func verifyTokenAt(ctx context.Context, client *http.Client, pattern, secret, endpoint string) string {
-	return verifyTokenAtWithPolicy(ctx, client, pattern, secret, endpoint, false)
-}
-
-func verifyTokenAtWithPolicy(ctx context.Context, client *http.Client, pattern, secret, endpoint string, conservative bool) string {
-	return verifyTokenResultAtWithPolicy(ctx, client, pattern, secret, endpoint, conservative).Validity
-}
-
 func verifyTokenResultAtWithPolicy(ctx context.Context, client *http.Client, pattern, secret, endpoint string, conservative bool) TokenVerification {
 	result := TokenVerification{Endpoint: endpoint, Validity: ValidityUnknown}
 	if ctx.Err() != nil {

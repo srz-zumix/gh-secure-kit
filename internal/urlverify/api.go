@@ -92,8 +92,13 @@ func NewGitHubAPI(host, token string) (GitHubAPI, error) {
 	}
 	apiHost := host
 	apiPath := "/api/v3"
-	if host == "github.com" {
+	switch {
+	case host == "github.com":
 		apiHost = "api.github.com"
+		apiPath = ""
+	case strings.HasSuffix(host, ".ghe.com"):
+		// GitHub Enterprise Cloud with data residency serves its API from api.<tenant>.ghe.com.
+		apiHost = "api." + host
 		apiPath = ""
 	}
 	if strings.ContainsAny(apiHost, "/\\@?#") {
@@ -426,7 +431,7 @@ func (a *githubAPI) getBytes(ctx context.Context, segments []string, query url.V
 	if err != nil {
 		return nil, 0, fmt.Errorf("GitHub API request failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		limited := resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode == http.StatusForbidden &&

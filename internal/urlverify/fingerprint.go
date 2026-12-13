@@ -94,7 +94,7 @@ func readFingerprintKeyFile(path string) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("fingerprint key file is unavailable or is not a regular file")
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	info, err = file.Stat()
 	if err != nil || !info.Mode().IsRegular() {

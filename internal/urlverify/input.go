@@ -2,6 +2,7 @@ package urlverify
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,7 +50,7 @@ func (r *FileInputReader) Read() ([]InputRecord, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open input file")
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	ext := getFileExtension(r.FilePath)
 	switch ext {
@@ -76,7 +77,7 @@ func (r *FileInputReader) readJSON(reader io.Reader) ([]InputRecord, error) {
 	records := make([]InputRecord, 0, len(rawRecords))
 	for i, raw := range rawRecords {
 		var fields map[string]interface{}
-		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		if err := decodeJSONNumber(raw, &fields); err != nil || fields == nil {
 			records = append(records, InputRecord{Index: i + 1, RecordError: "input record must be a JSON object"})
 			continue
 		}
@@ -99,7 +100,7 @@ func (r *FileInputReader) readJSONL(reader io.Reader) ([]InputRecord, error) {
 		}
 		recordNum++
 		var obj map[string]interface{}
-		if err := json.Unmarshal([]byte(line), &obj); err != nil {
+		if err := decodeJSONNumber([]byte(line), &obj); err != nil {
 			records = append(records, InputRecord{Index: recordNum, RecordError: "input record is not valid JSON"})
 			continue
 		}
@@ -146,4 +147,17 @@ func getFileExtension(filePath string) string {
 		return strings.ToLower(filePath[idx:])
 	}
 	return ""
+}
+
+// decodeJSONNumber decodes exactly one JSON value, preserving numbers as json.Number.
+func decodeJSONNumber(data []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("unexpected data after JSON value")
+	}
+	return nil
 }

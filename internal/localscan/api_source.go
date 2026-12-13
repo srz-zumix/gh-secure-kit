@@ -296,7 +296,7 @@ func readAPIBlob(ctx context.Context, g *gh.GitHubClient, repo repository.Reposi
 		return nil, fmt.Errorf("failed to decode Git blob: %w", err)
 	}
 	if !strings.EqualFold(plumbing.ComputeHash(plumbing.BlobObject, content).String(), sha) {
-		return nil, fmt.Errorf("Git blob content does not match its SHA")
+		return nil, fmt.Errorf("blob content does not match its SHA")
 	}
 	return content, nil
 }
