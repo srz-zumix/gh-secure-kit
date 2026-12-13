@@ -2642,7 +2642,10 @@ Raw matches receive a fingerprint only when their value boundaries are known.
   strings, values of credential keys such as `token` are checked as literals,
   and values of keys ending in a sensitive word, such as `repo_token`, must
   pass the same length and entropy checks; keys that only contain one, such as
-  `token_hint`, are ignored. Values can be
+  `token_hint`, are ignored. Command-line credential flags such as
+  `--token=VALUE` and `--token VALUE` are checked as literals, including when
+  embedded in YAML workflow `run` values. Placeholders such as `xxx`, shell
+  variables, and template expressions are ignored. Values can be
   16–1024 bytes; candidates above a separate 4096-byte safety limit are
   reported in `verify` diagnostics, not truncated to produce a fingerprint.
   As an exception, the `psp2PackagePassword` value directly under

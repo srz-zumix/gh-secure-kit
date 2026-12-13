@@ -132,15 +132,24 @@ func curlPasswords(text string) []valueSpan {
 				start = i
 				continue
 			}
-			// Shell redirection changes argument ownership.
-			flushWord(i)
-			matches = appendCurlPasswords(matches, text, words)
-			words = words[:0]
-			if end := strings.IndexAny(text[i:], "\n;|&"); end >= 0 {
-				i += end - 1
+			// Shell redirection: drop the operator (and any fd prefix such as
+			// "2") and its target, then keep parsing the same command.
+			if start >= 0 && strings.Trim(text[start:i], "0123456789&") == "" {
+				start = -1
 			} else {
-				i = len(text) - 1
+				flushWord(i)
 			}
+			j := i + 1
+			for j < len(text) && (text[j] == '>' || text[j] == '<' || text[j] == '&' || text[j] == '|') {
+				j++
+			}
+			for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
+				j++
+			}
+			for j < len(text) && !strings.ContainsRune(" \t\r\n;|&<>", rune(text[j])) {
+				j++
+			}
+			i = j - 1
 			continue
 		case '#':
 			if start < 0 {

@@ -17,6 +17,9 @@ type ScanOptions struct {
 	NoGeneric         bool
 	GenericEntropy    float64
 	GenericEntropySet bool
+	// redactionEntropy applies GenericEntropy as an upper bound on the
+	// default thresholds instead of replacing them.
+	redactionEntropy bool
 }
 
 func (o *ScanOptions) AddFlags(flags *pflag.FlagSet) {

@@ -19,6 +19,7 @@ var (
 	identifierClean       = strings.NewReplacer("_", "", "-", "", ".", "")
 	assignment            = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*(["']?)([A-Za-z0-9+/=_\-.~]+)`)
 	literalAssignment     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+)`)
+	cliCredentialFlag     = regexp.MustCompile(`(^|[ \t\r\n"'\x60{[(,;])(-{1,2})([A-Za-z_][A-Za-z0-9_.-]*)([ \t]*=[ \t]*|[ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[A-Za-z0-9+/=_~][A-Za-z0-9+/=_\-.~]*)`)
 	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
 	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
 	element               = regexp.MustCompile(`<([A-Za-z_][A-Za-z0-9_.-]*)>[ \t]*([A-Za-z0-9+/=_\-.~]+)[ \t]*</([A-Za-z_][A-Za-z0-9_.-]*)>`)
@@ -83,18 +84,31 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	}
 	for _, m := range literalAssignment.FindAllStringSubmatchIndex(content, -1) {
 		key := content[m[2]:m[3]]
-		if inURL(m[2]) || !credentialKey(key) || m[2] > 0 && !strings.ContainsRune(" \t\r\n\"'`{[,;(", rune(content[m[2]-1])) {
+		if inURL(m[2]) || !credentialKey(key) || !assignmentKeyBoundary(content, m[2]) {
 			continue
 		}
 		start, end := m[4], m[5]
-		if end < len(content) && !strings.ContainsRune(" \t\r\n,;}]#>`", rune(content[end])) &&
-			!strings.HasPrefix(content[end:], "/>") {
+		if !assignmentValueBoundary(content, end) {
 			continue
 		}
 		if content[start] == '"' || content[start] == '\'' {
 			start, end = start+1, end-1
 		} else if content[start] == '#' {
 			continue
+		}
+		values = append(values, valueSpan{start: start, end: end, key: key})
+	}
+	for _, m := range cliCredentialFlag.FindAllStringSubmatchIndex(content, -1) {
+		key := content[m[6]:m[7]]
+		if !credentialKey(key) || inURL(m[6]) {
+			continue
+		}
+		start, end := m[10], m[11]
+		if content[start:end] == "=" || !cliValueBoundary(content, end) {
+			continue
+		}
+		if content[start] == '"' || content[start] == '\'' {
+			start, end = start+1, end-1
 		}
 		values = append(values, valueSpan{start: start, end: end, key: key})
 	}
@@ -143,6 +157,62 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	return values
 }
 
+func assignmentKeyBoundary(content string, keyStart int) bool {
+	return keyStart == 0 || content[keyStart-1] != '-' &&
+		strings.ContainsRune(" \t\r\n\"'`{[,;(", rune(content[keyStart-1]))
+}
+
+func assignmentValueBoundary(content string, end int) bool {
+	if end == len(content) || strings.ContainsRune(" \t\r\n,;}]#>`", rune(content[end])) ||
+		strings.HasPrefix(content[end:], "/>") {
+		return true
+	}
+	return (content[end] == '"' || content[end] == '\'') && serializedScalarQuote(content, end)
+}
+
+func cliValueBoundary(content string, end int) bool {
+	if end == len(content) || strings.ContainsRune(" \t\r\n", rune(content[end])) {
+		return true
+	}
+	return (content[end] == '"' || content[end] == '\'') && serializedScalarQuote(content, end)
+}
+
+func serializedScalarQuote(content string, end int) bool {
+	// Only accept a closing quote when it wraps a serialized key/value scalar.
+	quote := content[end]
+	if escapedQuote(content, end) {
+		return false
+	}
+	start := -1
+	for i := end - 1; i >= 0; i-- {
+		if content[i] == quote && !escapedQuote(content, i) {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return false
+	}
+	prefix := strings.TrimSpace(content[:start])
+	if !strings.HasSuffix(prefix, ":") {
+		return false
+	}
+	for i := end + 1; i < len(content); i++ {
+		if !strings.ContainsRune(" \t\r\n,}]", rune(content[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+func escapedQuote(content string, index int) bool {
+	backslashes := 0
+	for i := index - 1; i >= 0 && content[i] == '\\'; i-- {
+		backslashes++
+	}
+	return backslashes%2 == 1
+}
+
 func credentialKey(key string) bool {
 	dot := strings.LastIndexByte(key, '.')
 	return exactCredentialKey(key) || (dot >= 0 && exactCredentialKey(key[dot+1:]))
@@ -164,7 +234,7 @@ func credentialPlaceholderValue(value string) bool {
 		return true
 	}
 	return credentialPlaceholder.MatchString(value) || strings.Trim(value, "*") == "" ||
-		(len(value) >= 4 && strings.Trim(value, "x") == "") ||
+		(len(value) >= 3 && strings.Trim(value, "x") == "") ||
 		(strings.HasPrefix(value, "<") && strings.HasSuffix(value, ">"))
 }
 
@@ -296,6 +366,13 @@ func (s *Scanner) acceptsGenericValue(p Pattern, key, value string, structuredLi
 	}
 	if !s.options.GenericEntropySet && threshold == 0 {
 		threshold = DefaultGenericEntropy
+	}
+	if s.options.redactionEntropy {
+		threshold = DefaultGenericEntropy
+		if allHex(value) {
+			threshold = 3.0
+		}
+		threshold = min(threshold, s.options.GenericEntropy)
 	}
 	return entropy(value) >= threshold
 }

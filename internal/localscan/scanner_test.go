@@ -186,6 +186,81 @@ func TestGenericContextPolicy(t *testing.T) {
 	}
 }
 
+func TestCLIFlagCredentialAssignments(t *testing.T) {
+	const value = "Q6lC1oM8wP3uS7bJ2rV5xG0eI4"
+	scanner, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, content, want string
+		yaml                bool
+	}{
+		{name: "equals_flag", content: "./tool import --token=" + value, want: value},                                                          // gitleaks:allow (synthetic test fixture)
+		{name: "space_separated_flag", content: "./tool import --token " + value, want: value},                                                 // gitleaks:allow (synthetic test fixture)
+		{name: "quoted_flag_value", content: `./tool import --token "` + value + `"`, want: value},                                             // gitleaks:allow (synthetic test fixture)
+		{name: "single_quoted_flag_value", content: `./tool import --token '` + value + `'`, want: value},                                      // gitleaks:allow (synthetic test fixture)
+		{name: "flag_after_other_options", content: "./tool import --path=./data --url=https://example.invalid --token=" + value, want: value}, // gitleaks:allow (synthetic test fixture)
+		{name: "yaml_run_equals_flag", content: "steps:\n  - run: ./tool import --token=" + value + "\n", want: value, yaml: true},             // gitleaks:allow (synthetic test fixture)
+		{name: "yaml_run_space_flag", content: "steps:\n  - run: ./tool import --token " + value + "\n", want: value, yaml: true},              // gitleaks:allow (synthetic test fixture)
+		{name: "yaml_quoted_run_equals_flag", content: "steps:\n  - run: './tool import --token=" + value + "'\n", want: value, yaml: true},    // gitleaks:allow (synthetic test fixture)
+		{name: "yaml_literal_run_flag", content: "steps:\n  - run: |\n      ./tool import --token=" + value + "\n", want: value, yaml: true},   // gitleaks:allow (synthetic test fixture)
+		{name: "yaml_folded_run_flag", content: "steps:\n  - run: >-\n      ./tool import --token " + value + "\n", want: value, yaml: true},   // gitleaks:allow (synthetic test fixture)
+		{name: "serialized_scalar_quote", content: `"run": "./tool --token=` + value + `"`, want: value},                                       // gitleaks:allow (synthetic test fixture)
+		{name: "serialized_scalar_structural_suffix", content: `{"run":"./tool --token=` + value + `"}`, want: value},                          // gitleaks:allow (synthetic test fixture)
+		{name: "serialized_quote_with_trailing_text", content: `"run": "./tool --token=` + value + `" suffix`},
+		{name: "serialized_quote_escaped", content: `"run": "./tool --token=` + value + `\""`},
+		{name: "serialized_quote_mismatched", content: `"run": "./tool --token=` + value + `'`},
+		{name: "placeholder_equals", content: "./tool import --token=xxx"},
+		{name: "placeholder_space", content: "./tool import --token xxx"},
+		{name: "mixed_case_placeholder", content: "./tool import --token=xXx"},
+		{name: "dynamic_variable", content: "./tool import --token=$TOKEN"},
+		{name: "dynamic_template", content: `./tool import --token "${{ secrets.TOKEN }}"`},
+		{name: "concatenated_dynamic_variable", content: `./tool import --token=` + value + `"$TOKEN"`},      // gitleaks:allow (synthetic test fixture)
+		{name: "command_substitution_continuation", content: "./tool import --token=" + value + "`command`"}, // gitleaks:allow (synthetic test fixture)
+		{name: "comment_character_continuation", content: "./tool import --token=" + value + "#suffix"},      // gitleaks:allow (synthetic test fixture)
+		{name: "text_after_quote", content: `./tool import --token=` + value + `"suffix"`},                   // gitleaks:allow (synthetic test fixture)
+		{name: "next_option_is_not_value", content: "./tool import --token --verbose"},
+		{name: "extra_hyphen_is_not_option", content: "---token " + value},
+		{name: "extra_hyphen_equals_is_not_option", content: "---token=" + value}, // gitleaks:allow (synthetic test fixture)
+		{name: "embedded_option_is_not_option", content: "prefix--token " + value},
+		{name: "newline_is_not_flag_separator", content: "./tool import --token\n" + value},     // gitleaks:allow (synthetic test fixture)
+		{name: "spaced_equals", content: "./tool import --token = " + value, want: value},       // gitleaks:allow (synthetic test fixture)
+		{name: "api_key_equals_flag", content: "./tool import --api-key=" + value, want: value}, // gitleaks:allow (synthetic test fixture)
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := Fragment{FilePath: "fixture.yml", Content: tc.content}
+			var findings []Finding
+			if tc.yaml {
+				findings, _, _ = scanner.ScanContentWithDetail(file, nil)
+			} else {
+				findings = scanner.ScanFragment(file)
+			}
+			if tc.want == "" {
+				if len(findings) != 0 {
+					t.Fatalf("unexpected findings: %d", len(findings))
+				}
+				return
+			}
+			if len(findings) != 1 || findings[0].PatternID != GenericAPIKey ||
+				findings[0].FingerprintValue(true) != tc.want || findings[0].Secret != tc.want {
+				t.Fatalf("unexpected findings: %#v", findings)
+			}
+		})
+	}
+	maskedScanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masked, _, _ := maskedScanner.ScanContentWithDetail(Fragment{
+		FilePath: "fixture.yml",
+		Content:  "steps:\n  - run: ./tool import --token " + value + "\n", // gitleaks:allow (synthetic test fixture)
+	}, nil)
+	if len(masked) != 1 || masked[0].Secret != "[REDACTED]" {
+		t.Fatal("CLI credential flag was not redacted by default")
+	}
+}
+
 func TestScanWrappedPEMsDeduplicateByKeyAndRedactMetadata(t *testing.T) {
 	scanner, err := NewScanner(nil, false)
 	if err != nil {

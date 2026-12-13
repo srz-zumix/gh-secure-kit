@@ -93,7 +93,14 @@ func (s *Scanner) ForRedaction() *Scanner {
 	for i := range patterns {
 		patterns[i].Enabled = true
 	}
-	return &Scanner{Patterns: patterns, options: ScanOptions{DecodeDepth: DefaultDecodeDepth}}
+	options := ScanOptions{DecodeDepth: DefaultDecodeDepth}
+	// Keep a more permissive configured entropy so redaction never misses
+	// values the scan itself reports; the default threshold still applies otherwise.
+	if s.options.GenericEntropySet && s.options.GenericEntropy < DefaultGenericEntropy {
+		options.GenericEntropy = s.options.GenericEntropy
+		options.redactionEntropy = true
+	}
+	return &Scanner{Patterns: patterns, options: options}
 }
 
 // replaceOrAppendPattern overrides a builtin pattern with the same ID, or
