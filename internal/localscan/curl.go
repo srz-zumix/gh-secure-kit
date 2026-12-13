@@ -191,7 +191,9 @@ func appendCurlPasswords(out []valueSpan, text string, words []curlWord) []value
 			case "-s", "-S", "-sS", "-Ss", "-f", "-fsS", "-L", "-k", "-v", "-I", "-i",
 				"--silent", "--show-error", "--fail", "--location", "--insecure", "--verbose", "--head", "--include":
 			case "-X", "-H", "-d", "-o", "-A", "-b", "-c", "-F", "-T", "--url", "--request", "--header",
-				"--data", "--data-raw", "--data-binary", "--data-urlencode", "--output", "--user-agent", "--cookie", "--cookie-jar", "--form", "--upload-file":
+				"--data", "--data-raw", "--data-binary", "--data-urlencode", "--output", "--user-agent", "--cookie", "--cookie-jar", "--form", "--upload-file",
+				"-e", "-m", "-w", "-x", "-E", "--referer", "--max-time", "--write-out", "--proxy", "--cert", "--cacert", "--key",
+				"--retry", "--retry-delay", "--retry-max-time", "--connect-timeout", "--limit-rate", "--max-filesize", "--resolve":
 				i++
 			default:
 				if !strings.HasPrefix(arg, "--") || !strings.ContainsRune(arg, '=') {

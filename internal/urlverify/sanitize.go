@@ -90,6 +90,12 @@ func (s *Sanitizer) SanitizeValue(value interface{}) interface{} {
 			result[i] = s.SanitizeValue(item)
 		}
 		return result
+	case json.Number, float64, float32, int, int64, uint64:
+		// Numeric scalars may still match configured patterns such as PINs.
+		if text := fmt.Sprint(v); s.SanitizeString(text) != text {
+			return redactedValue
+		}
+		return value
 	default:
 		return value
 	}

@@ -251,8 +251,11 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 				continue
 			}
 			for index, line := range source {
-				column := strings.Index(line, text)
-				if column < 0 || seen[index] || !strings.HasPrefix(text, "#") {
+				// A comment runs to the end of its line; an earlier occurrence
+				// inside a quoted scalar is followed by its closing quote.
+				column := strings.LastIndex(line, text)
+				if column < 0 || seen[index] || !strings.HasPrefix(text, "#") ||
+					strings.TrimRight(line[column+len(text):], " \t\r") != "" {
 					continue
 				}
 				seen[index] = true
@@ -264,7 +267,7 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 	if node.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			k, v := node.Content[i], node.Content[i+1]
-			if k.Kind == yaml.ScalarNode && v.Kind != yaml.ScalarNode && v.Kind != yaml.AliasNode {
+			if k.Kind == yaml.ScalarNode && !yamlKeyScannedWithValue(k, v) {
 				s.yamlRaw(frag, k.Value, k.Line, k.Column)
 			}
 		}
@@ -272,6 +275,18 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 	for _, child := range node.Content {
 		s.yamlUnscanned(frag, child, source, seen)
 	}
+}
+
+// yamlKeyScannedWithValue reports whether yamlNode includes the key in the
+// synthesized text of its scalar value, so the key needs no separate scan.
+func yamlKeyScannedWithValue(k, v *yaml.Node) bool {
+	if v.Kind == yaml.AliasNode {
+		v = v.Alias
+	}
+	if v == nil || v.Kind != yaml.ScalarNode || k.Value == "" {
+		return false
+	}
+	return keyedValue(k.Value, v.Value) != v.Value
 }
 
 func (s *contentScan) yamlRaw(frag Fragment, text string, line, column int) {
