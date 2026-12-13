@@ -89,6 +89,26 @@ func TestSanitizerSanitizeMapRedactsKeysAndNestedValues(t *testing.T) {
 	}
 }
 
+func TestSanitizerSanitizeMapRedactsStructuredExpressionLikeCredentials(t *testing.T) {
+	const literal = "p9Q!$literal"
+	got := NewSanitizer().SanitizeMap(map[string]interface{}{
+		"password": literal,
+		"nested": map[string]interface{}{
+			"client_secret": "p9Q!{{literal}}",
+		},
+	})
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), literal) || strings.Contains(string(encoded), "{{literal}}") {
+		t.Fatalf("serialized sanitized map contains an expression-like credential: %s", encoded)
+	}
+	if got["password"] != redactedValue {
+		t.Fatalf("password = %#v, want redacted", got["password"])
+	}
+}
+
 func TestSanitizerSanitizedKeyCollisionIsRedacted(t *testing.T) {
 	sanitizer := NewSanitizer()
 	token := testGitHubToken()

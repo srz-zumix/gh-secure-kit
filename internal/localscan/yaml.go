@@ -178,6 +178,7 @@ func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, 
 		child := frag
 		child.Line, child.columnOffset = line, -1
 		child.scalarSelected = true
+		child.structuredLiteral = credentialKey(key)
 		// Aliases are visited at a greater depth, so only the field itself is exempt.
 		if depth == 0 && s.genericExempt[node] {
 			child.genericExemptKey = key

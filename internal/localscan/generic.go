@@ -173,9 +173,31 @@ func literalCredential(value string) bool {
 	return !credentialPlaceholderValue(value)
 }
 
+func literalStructuredCredential(value string) bool {
+	if strings.ContainsRune(value, '\x00') {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "password", "passwd", "passphrase", "secret", "token", "null", "~":
+		return false
+	}
+	placeholder := credentialPlaceholderValue(value)
+	if strings.Contains(value, "<%") && strings.HasPrefix(strings.TrimSpace(value), "<") &&
+		strings.HasSuffix(strings.TrimSpace(value), ">") {
+		placeholder = false
+	}
+	return !placeholder
+}
+
 // ContainsKeyedCredential recognizes a literal credential in a structured field.
 func ContainsKeyedCredential(key, value string) bool {
-	return credentialKey(key) && literalCredential(value)
+	return credentialKey(key) && literalStructuredCredential(value)
+}
+
+// ContainsStructuredSecret checks a parsed structured scalar together with its key.
+func ContainsStructuredSecret(key, value string) bool {
+	return (credentialKey(key) && literalStructuredCredential(value)) ||
+		(&Scanner{}).acceptsGenericValue(Pattern{}, key, value, true)
 }
 
 func genericName(key, value string) bool {
@@ -209,10 +231,17 @@ func allHex(value string) bool {
 }
 
 func (s *Scanner) acceptsGeneric(p Pattern, key, value string) bool {
+	return s.acceptsGenericValue(p, key, value, false)
+}
+
+func (s *Scanner) acceptsGenericValue(p Pattern, key, value string, structuredLiteral bool) bool {
 	if len(value) > maxGenericValueLength || !p.accepts(value) {
 		return false
 	}
 	if credentialKey(key) {
+		if structuredLiteral {
+			return literalStructuredCredential(value)
+		}
 		return literalCredential(value)
 	}
 	if len(value) < 16 {

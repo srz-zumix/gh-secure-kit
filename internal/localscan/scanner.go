@@ -388,7 +388,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			if span.query {
 				accepted = len(value) <= maxGenericValueLength && generic.accepts(value) && literalQueryCredential(value)
 			} else {
-				accepted = s.acceptsGeneric(*generic, span.key, value)
+				accepted = s.acceptsGenericValue(*generic, span.key, value, frag.structuredLiteral)
 			}
 			if !accepted || overlapsValue(dedicated, span.start, span.end) ||
 				!span.query && overlapsSortedValues(querySpans, span.start, span.end) ||

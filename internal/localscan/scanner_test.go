@@ -391,3 +391,58 @@ func TestScanDeduplicatesSameKeyPerFileAndCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredCredentialLiteralsAllowExpressionCharacters(t *testing.T) {
+	tests := []struct {
+		name, path, content string
+	}{
+		{"json dollar", "fixture.json", `{"password":"p9Q!$literal"}`},
+		{"json parameter", "fixture.json", `{"password":"p9Q!${literal}"}`},
+		{"json percent", "fixture.json", `{"password":"p9Q!%literal%"}`},
+		{"json template", "fixture.json", `{"password":"p9Q!{{literal}}"}`},
+		{"yaml dollar", "fixture.yaml", "password: 'p9Q!$literal'\n"},
+		{"yaml template", "fixture.yaml", "password: 'p9Q!{{literal}}'\n"},
+		{"yaml erb", "fixture.yaml", "password: 'p9Q!<%literal%>'\n"},
+	}
+	scanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			findings, status := scanner.ScanContent(Fragment{FilePath: tt.path, Content: tt.content}, nil)
+			if status != StructuredDecoded || len(findings) != 1 || findings[0].PatternID != GenericAPIKey {
+				t.Fatalf("findings=%+v status=%q, want one generic finding", findings, status)
+			}
+			if findings[0].Secret != "[REDACTED]" {
+				t.Fatalf("structured credential was not masked: %q", findings[0].Secret)
+			}
+		})
+	}
+
+	for _, value := range []string{"p9Q!$literal", "p9Q!${literal}", "p9Q!%literal%", "p9Q!{{literal}}", "p9Q!<%literal%>"} {
+		if literalCredential(value) {
+			t.Errorf("raw expression-like value %q was accepted as a credential", value)
+		}
+	}
+	for _, tt := range []struct{ path, content string }{
+		{"fixture.json", `{"script":"password=p9Q$literal"}`},
+		{"fixture.yaml", "script: 'password=p9Q$literal'\n"},
+	} {
+		findings, _ := scanner.ScanContent(Fragment{FilePath: tt.path, Content: tt.content}, nil)
+		if len(findings) != 0 {
+			t.Errorf("%s shell expression inside a non-credential scalar produced findings: %+v", tt.path, findings)
+		}
+	}
+	if ContainsKeyedCredential("password", "YOUR_PASSWORD") {
+		t.Error("structured placeholder should remain excluded")
+	}
+
+	findings, status := scanner.ScanContent(Fragment{
+		FilePath: "fixture.json",
+		Content:  `{"password":"p9Q!$literal",}`,
+	}, nil)
+	if status != StructuredMalformed || len(findings) != 0 {
+		t.Fatalf("malformed JSON should retain raw-expression filtering: findings=%+v status=%q", findings, status)
+	}
+}

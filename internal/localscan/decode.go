@@ -197,6 +197,7 @@ func (s *contentScan) json(frag Fragment, text string, depth int) bool {
 		child := frag
 		child.Line, child.Content = line, str.Value
 		child.columnOffset = -1
+		child.structuredLiteral = credentialKey(str.key)
 		if frag.blockPosition != nil {
 			child.blockPosition = jsonBlockPosition(frag.blockPosition, str, text)
 			child.blockShift = jsonStringPrefix(str)

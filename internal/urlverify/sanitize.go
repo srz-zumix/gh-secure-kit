@@ -110,13 +110,16 @@ func (s *Sanitizer) SanitizeMap(input map[string]interface{}) map[string]interfa
 		safeValue := s.SanitizeValue(value)
 		switch scalar := value.(type) {
 		case string:
-			if localscan.ContainsKeyedCredential(key, scalar) || localscan.ContainsGenericSecret(`"`+key+`": "`+scalar+`"`) {
+			if localscan.ContainsStructuredSecret(key, scalar) {
 				safeValue = redactedValue
 			}
 		case json.Number, float64, float32, int, int64, uint64:
-			if localscan.ContainsKeyedCredential(key, fmt.Sprint(scalar)) {
+			if localscan.ContainsStructuredSecret(key, fmt.Sprint(scalar)) {
 				safeValue = redactedValue
 			}
+		}
+		if safeValue != redactedValue && s.keyedContextSecret(key, value) {
+			safeValue = redactedValue
 		}
 		if _, exists := result[safeKey]; exists {
 			collisions[safeKey] = true
@@ -129,6 +132,24 @@ func (s *Sanitizer) SanitizeMap(input map[string]interface{}) map[string]interfa
 		result[key] = redactedValue
 	}
 	return result
+}
+
+// keyedContextSecret applies configured patterns to a scalar together with its
+// key so rules that require field context (e.g. "pin": "1234") still redact it.
+func (s *Sanitizer) keyedContextSecret(key string, value interface{}) bool {
+	if s.scanner == nil {
+		return false
+	}
+	switch value.(type) {
+	case string, json.Number, float64, float32, int, int64, uint64:
+	default:
+		return false
+	}
+	encoded, err := json.Marshal(map[string]interface{}{key: value})
+	if err != nil {
+		return false
+	}
+	return s.scanner.ContainsDecodedSecret(string(encoded))
 }
 
 func escapeControls(value string) string {

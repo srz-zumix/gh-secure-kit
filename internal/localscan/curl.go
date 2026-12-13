@@ -184,8 +184,11 @@ func appendCurlPasswords(out []valueSpan, text string, words []curlWord) []value
 			arg, offset = word(i), words[i].start
 		case strings.HasPrefix(arg, "--user="):
 			arg, offset = arg[len("--user="):], offset+len("--user=")
-		case arg == "--" || arg == "--next" || arg == "-:":
+		case arg == "--":
 			return out
+		case arg == "--next" || arg == "-:":
+			// Operation separators start another transfer; keep scanning.
+			continue
 		case strings.HasPrefix(arg, "-"):
 			switch arg {
 			case "-s", "-S", "-sS", "-Ss", "-f", "-fsS", "-L", "-k", "-v", "-I", "-i",
