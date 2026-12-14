@@ -34,7 +34,7 @@ func TestGroupedFindingRendering(t *testing.T) {
 					t.Fatalf("missing %q in %q", want, text)
 				}
 			}
-			if strings.Count(text, "events.jsonl") != 1 || strings.Index(text, "masked-other") > strings.Index(text, "masked\\r\\nvalue") {
+			if !strings.Contains(text, "\n  events.jsonl:2  ") || strings.Index(text, "events.jsonl:2") > strings.Index(text, "events.jsonl:9") {
 				t.Fatalf("files were not grouped with sorted lines: %q", text)
 			}
 			if findings[0].StartLine != 9 || strings.Contains(text, "\x1b[") {
@@ -130,10 +130,25 @@ func TestMissingFindingGroups(t *testing.T) {
 					t.Fatalf("sessionless files were combined: %q", text)
 				}
 			}
-			if !strings.Contains(text, want) || strings.Contains(text, "Commit") || strings.Count(text, "first.txt") != 1 {
+			if !strings.Contains(text, want) || strings.Contains(text, "Commit") || strings.Count(text, "first.txt") != 2 {
 				t.Fatalf("unexpected fallback output: %q", text)
 			}
 		})
+	}
+}
+
+func TestFindingLocationIsLinkable(t *testing.T) {
+	output := render.NewStringRenderer(nil)
+	findings := []Finding{
+		{File: "dir/a.txt", StartLine: 3, StartColumn: 5, PatternID: "example", Secret: "masked"},
+		{File: "dir/b.bin", StartLine: 1, FingerprintBasis: "file", PatternID: "example", Secret: "masked-other"},
+	}
+	if err := RenderLocalFindings(&output.Renderer, findings); err != nil {
+		t.Fatal(err)
+	}
+	text := "\n" + output.Stdout.String()
+	if !strings.Contains(text, "\n  dir/a.txt:3:5  example") || !strings.Contains(text, "\n  dir/b.bin  ") || strings.Contains(text, "dir/b.bin:") {
+		t.Fatalf("unexpected finding locations: %q", text)
 	}
 }
 

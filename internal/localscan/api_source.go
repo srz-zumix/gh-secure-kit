@@ -51,43 +51,60 @@ func NewAPISource(ctx context.Context, t Target, repo string) *APISource {
 
 // Fragments implements Source.
 func (s *APISource) Fragments() ([]Fragment, error) {
+	var frags []Fragment
+	if err := s.StreamFragments(func(f Fragment) error {
+		frags = append(frags, f)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return frags, nil
+}
+
+// StreamFragments implements FragmentStreamer. It yields one commit's
+// fragments at a time so each commit's full-file content can be released
+// after it is scanned.
+func (s *APISource) StreamFragments(yield func(Fragment) error) error {
 	if s.target.Mode != TargetRevRange {
-		return nil, fmt.Errorf("the GitHub API fallback is only supported with --rev-range, not the %q target", s.target.Mode)
+		return fmt.Errorf("the GitHub API fallback is only supported with --rev-range, not the %q target", s.target.Mode)
 	}
 	if s.target.MaxCommits < 0 {
-		return nil, fmt.Errorf("max-commits must be zero or positive, got %d", s.target.MaxCommits)
+		return fmt.Errorf("max-commits must be zero or positive, got %d", s.target.MaxCommits)
 	}
 
 	repo, err := s.resolveRepository()
 	if err != nil {
-		return nil, fmt.Errorf("failed to determine the repository to read through the GitHub API: %w", err)
+		return fmt.Errorf("failed to determine the repository to read through the GitHub API: %w", err)
 	}
 	client, err := gh.NewGitHubClientWithRepo(repo)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create GitHub client: %w", err)
+		return fmt.Errorf("failed to create GitHub client: %w", err)
 	}
 
 	shas, err := s.commitSHAs(client, repo)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	logger.Debug("scanning commits through the GitHub API", "repository", repo.Owner+"/"+repo.Name, "rev-range", s.target.RevRange, "commits", len(shas))
 
-	var frags []Fragment
 	for _, sha := range shas {
 		commit, err := gh.GetCommit(s.ctx, client, repo, sha)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get commit %s through the GitHub API: %w", sha, err)
+			return fmt.Errorf("failed to get commit %s through the GitHub API: %w", sha, err)
 		}
 		f, err := fragmentsForAPICommit(commit, func(sha string) ([]byte, error) {
 			return readAPIBlob(s.ctx, client, repo, sha)
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
-		frags = append(frags, f...)
+		for _, frag := range f {
+			if err := yield(frag); err != nil {
+				return err
+			}
+		}
 	}
-	return frags, nil
+	return nil
 }
 
 // resolveRepository determines the GitHub repository whose commits the API

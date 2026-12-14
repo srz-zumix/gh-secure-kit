@@ -10,6 +10,11 @@ const GenericAPIKey = "generic_api_key"
 const (
 	maxGenericValueLength = 1024
 	maxGenericSafetyBytes = 4096
+
+	assignmentKey      = `\b([A-Za-z_][A-Za-z0-9_.-]*)["']?`
+	assignmentOperator = `[ \t]*(?::=|=>|:|=)[ \t]*`
+	// Without spacing, a shell assignment can have a value that starts with '='.
+	comparisonOperator = `[ \t]+==|==[ \t]+`
 )
 
 var (
@@ -17,8 +22,8 @@ var (
 	sensitiveNames        = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
 	genericStopWords      = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
 	identifierClean       = strings.NewReplacer("_", "", "-", "", ".", "")
-	assignment            = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*(["']?)([A-Za-z0-9+/=_\-.~]+)`)
-	literalAssignment     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=>|:|=)[ \t]*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+)`)
+	assignment            = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `(["']?)([A-Za-z0-9+/=_\-.~]+))`)
+	literalAssignment     = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+))`)
 	cliCredentialFlag     = regexp.MustCompile(`(^|[ \t\r\n"'\x60{[(,;])(-{1,2})([A-Za-z_][A-Za-z0-9_.-]*)([ \t]*=[ \t]*|[ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[A-Za-z0-9+/=_~][A-Za-z0-9+/=_\-.~]*)`)
 	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
 	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
@@ -83,11 +88,14 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 		return overlapsSortedValues(urls, offset, offset+1)
 	}
 	for _, m := range literalAssignment.FindAllStringSubmatchIndex(content, -1) {
+		start, end := m[4], m[5]
+		if start < 0 {
+			continue
+		}
 		key := content[m[2]:m[3]]
 		if inURL(m[2]) || !credentialKey(key) || !assignmentKeyBoundary(content, m[2]) {
 			continue
 		}
-		start, end := m[4], m[5]
 		if !assignmentValueBoundary(content, end) {
 			continue
 		}
@@ -114,6 +122,9 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	}
 	for _, m := range assignment.FindAllStringSubmatchIndex(content, -1) {
 		start, end := m[6], m[7]
+		if start < 0 {
+			continue
+		}
 		key := content[m[2]:m[3]]
 		if inURL(m[2]) || credentialKey(key) {
 			continue
@@ -230,7 +241,8 @@ func exactCredentialKey(key string) bool {
 func credentialPlaceholderValue(value string) bool {
 	value = strings.ToLower(strings.TrimSpace(value))
 	switch value {
-	case "", "example", "sample", "dummy", "test", "changeme", "replace_me", "replace-me", "redacted", "[redacted]":
+	case "", "example", "sample", "dummy", "test", "changeme", "replace_me", "replace-me", "redacted", "[redacted]",
+		"value", "placeholder":
 		return true
 	}
 	return credentialPlaceholder.MatchString(value) || strings.Trim(value, "*") == "" ||

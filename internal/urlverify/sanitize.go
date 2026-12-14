@@ -16,6 +16,63 @@ const redactedValue = "[REDACTED]"
 type Sanitizer struct {
 	tokenPatterns []*regexp.Regexp
 	scanner       *localscan.Scanner
+	// literals holds secret values detected during the run. Copied fields
+	// containing one are redacted even when the field lacks the context
+	// (e.g. a key name) that made the value detectable.
+	literals []string
+}
+
+// minRedactedLiteralLength avoids redacting unrelated text through very short
+// detected values.
+const minRedactedLiteralLength = 4
+
+// structuredAssignment finds key/value assignments in copied excerpts such as
+// `password: 'YOUR_PASSWORD'`, `"token": "YOUR_TOKEN"` or `secret=YOUR_SECRET`.
+var structuredAssignment = regexp.MustCompile(`["']?([A-Za-z0-9_.\-]+)["']?(?:[ \t]+==|==[ \t]+|[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}&]+))`)
+
+// withLiterals returns a copy of the sanitizer that also redacts the given
+// detected secret values.
+func (s *Sanitizer) withLiterals(values []string) *Sanitizer {
+	copied := *s
+	copied.literals = nil
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		for _, candidate := range []string{value, strings.Trim(value, " \t\r\n\"'")} {
+			if len(candidate) < minRedactedLiteralLength {
+				continue
+			}
+			if _, ok := seen[candidate]; ok {
+				continue
+			}
+			seen[candidate] = struct{}{}
+			copied.literals = append(copied.literals, candidate)
+		}
+	}
+	return &copied
+}
+
+func (s *Sanitizer) containsLiteral(text string) bool {
+	for _, literal := range s.literals {
+		if strings.Contains(text, literal) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsStructuredCredential conservatively applies structured-credential
+// rules to key/value assignments embedded in a copied excerpt.
+func containsStructuredCredential(text string) bool {
+	for _, match := range structuredAssignment.FindAllStringSubmatch(text, -1) {
+		value := match[2]
+		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		if value != "" && localscan.ContainsStructuredSecret(match[1], value) {
+			return true
+		}
+	}
+	return false
 }
 
 // NewSanitizer creates a sanitizer using the local scanner's built-in patterns.
@@ -61,6 +118,9 @@ func (s *Sanitizer) SanitizeString(text string) string {
 }
 
 func (s *Sanitizer) sanitizePlain(text string) string {
+	if s.containsLiteral(text) {
+		return redactedValue
+	}
 	if localscan.ContainsCompletePrivateKey(text) || localscan.ContainsCurlCredential(text) || localscan.ContainsURLQueryCredential(text) {
 		return redactedValue
 	}
@@ -71,7 +131,7 @@ func (s *Sanitizer) sanitizePlain(text string) string {
 		}
 		result = pattern.ReplaceAllString(result, redactedValue)
 	}
-	if localscan.ContainsGenericSecret(result) {
+	if localscan.ContainsGenericSecret(result) || containsStructuredCredential(result) {
 		return redactedValue
 	}
 	return result

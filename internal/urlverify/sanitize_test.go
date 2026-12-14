@@ -16,6 +16,7 @@ func TestSanitizerSanitizeString(t *testing.T) {
 	sanitizer := NewSanitizer()
 	token := testGitHubToken()
 	encoded := strings.ReplaceAll(url.QueryEscape(token), "_", "%5F")
+	const comparison = `if input.Secret == "" {`
 
 	tests := []struct {
 		name  string
@@ -28,6 +29,7 @@ func TestSanitizerSanitizeString(t *testing.T) {
 		{name: "plain and nested encoded tokens", input: token + " " + url.QueryEscape(encoded), want: "[REDACTED]"},
 		{name: "named query token redacted", input: "https://example.invalid/webhook?repo_token=z5M2b7K4q9S3x6T8", want: "[REDACTED]"}, // gitleaks:allow (synthetic test fixture)
 		{name: "CLI token flag redacted", input: "./tool import --token=z5M2b7K4q9S3x6T8", want: "[REDACTED]"},                         // gitleaks:allow (synthetic test fixture)
+		{name: "comparison retained", input: comparison, want: comparison},
 		{name: "normal input retained", input: "ordinary-value", want: "ordinary-value"},
 		{name: "terminal controls escaped", input: "line\nnext\x1b", want: `line\u000anext\u001b`},
 		{name: "empty string", input: "", want: ""},
@@ -128,5 +130,23 @@ func TestSanitizerRecognizesConfiguredBuiltinPatterns(t *testing.T) {
 	value := fmt.Sprintf("gho_%s", strings.Repeat("b", 36))
 	if got := s.SanitizeString(value); got != redactedValue {
 		t.Fatalf("OAuth token was not fully redacted: %q", got)
+	}
+}
+
+func TestSanitizeStringRedactsStructuredCredentialExcerpts(t *testing.T) {
+	sanitizer := NewSanitizer()
+	for _, text := range []string{
+		"password: 'p9Q!$literal'",
+		`"password": "p9Q!$literal"`,
+		"db:\n  password: p9Q!$literal\n",
+	} {
+		if got := sanitizer.SanitizeString(text); got != redactedValue {
+			t.Errorf("SanitizeString(%q) = %q", text, got)
+		}
+	}
+	for _, text := range []string{"owner: team-a", "see https://example.com/path"} {
+		if got := sanitizer.SanitizeString(text); got != text {
+			t.Errorf("SanitizeString(%q) = %q", text, got)
+		}
 	}
 }

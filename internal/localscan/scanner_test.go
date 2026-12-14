@@ -117,6 +117,9 @@ func TestLiteralCredentialKeyContext(t *testing.T) {
 		{"near_miss", "prefix_webhook_secret", value[:15], "", false},
 		{"low_entropy", "webhook_secret", strings.Repeat("aB3", 4), "", true},
 		{"placeholder", "webhook_secret", "YOUR_PASSWORD", "", false},
+		{"placeholder_word", "password", "'value'", "", false},
+		{"placeholder_word_unquoted", "secret", "Value", "", false},
+		{"placeholder_word_prefix", "password", "value1", "", true},
 		{"blank", "password", " ", "", false},
 		{"variable", "password", "$PASS", "", false},
 		{"template", "password", "{{ value }}", "", false},
@@ -136,6 +139,33 @@ func TestLiteralCredentialKeyContext(t *testing.T) {
 	got, _, detail := scanner.ScanContentWithDetail(Fragment{Content: "password = " + oversized}, nil)
 	if len(got) != 0 || detail == "" || strings.Contains(detail, oversized) {
 		t.Fatal("expected a value-free diagnostic for an oversized literal credential")
+	}
+}
+
+func TestCredentialAssignmentsDistinguishComparisons(t *testing.T) {
+	scanner, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fixture = "z5M2b7K4q9S3x6T8"
+	for _, tt := range []struct{ name, text, want string }{
+		{"empty comparison", `if input.Secret == "" {`, ""},
+		{"strict comparison", `if (token === "") {`, ""},
+		{"generic key comparison", "if ordinary_secret ==" + fixture + " {", ""},
+		{"assignment after comparison", `if input.Secret == "" { token = "=fixture" }`, "=fixture"},
+		{"leading equals in shell assignment", `token==fixture`, "=fixture"},
+		{"literal in comment", `// password: 'fixture'`, "fixture"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := scanner.ScanFragment(Fragment{Content: tt.text})
+			if tt.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("got %d findings for a comparison, want none", len(got))
+				}
+			} else if len(got) != 1 || got[0].PatternID != GenericAPIKey || got[0].Secret != tt.want {
+				t.Fatal("expected one generic finding with the complete value")
+			}
+		})
 	}
 }
 
@@ -364,11 +394,14 @@ func TestScanFragmentIgnoresAgentPlaceholderGitHubToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewScanner() error = %v", err)
 	}
-	findings := s.ScanFragment(Fragment{Content: "GH_TOKEN=ghp_invalidinvalidinvalidinvalidinvalid00\n"})
+	// Assemble the token at runtime so external scanners do not flag this source line.
+	placeholder := "ghp_" + strings.Repeat("invalid", 5) + "00"
+	findings := s.ScanFragment(Fragment{Content: "GH_TOKEN=" + placeholder + "\n"})
 	if len(findings) != 0 {
 		t.Fatalf("expected placeholder token to be ignored, got %d finding(s)", len(findings))
 	}
-	findings = s.ScanFragment(Fragment{Content: "GH_TOKEN=ghp_invalidinvalidinvalidinvalidinvalid01\n"})
+	nearMiss := strings.TrimSuffix(placeholder, "0") + "1"
+	findings = s.ScanFragment(Fragment{Content: "GH_TOKEN=" + nearMiss + "\n"})
 	if len(findings) != 1 {
 		t.Fatalf("expected similar token to be reported, got %d finding(s)", len(findings))
 	}

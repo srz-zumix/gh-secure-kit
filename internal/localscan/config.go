@@ -34,10 +34,17 @@ type ConfigPattern struct {
 
 // ConfigAllowlist defines exclusions applied to scan findings.
 type ConfigAllowlist struct {
-	Regexes   []string `yaml:"regexes"`
-	Paths     []string `yaml:"paths"`
-	Commits   []string `yaml:"commits"`
-	StopWords []string `yaml:"stopwords"`
+	Regexes     []string          `yaml:"regexes"`
+	PathRegexes []ConfigPathRegex `yaml:"path_regexes"`
+	Paths       []string          `yaml:"paths"`
+	Commits     []string          `yaml:"commits"`
+	StopWords   []string          `yaml:"stopwords"`
+}
+
+// ConfigPathRegex excludes a matching value only in a matching file path.
+type ConfigPathRegex struct {
+	Path  string `yaml:"path"`
+	Regex string `yaml:"regex"`
 }
 
 // LoadConfig reads and parses a configuration file at the given path.

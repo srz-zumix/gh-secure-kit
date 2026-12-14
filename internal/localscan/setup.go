@@ -260,21 +260,17 @@ func renderFindingFiles(output *strings.Builder, findings []Finding, home string
 		}
 		byFile[finding.File] = append(byFile[finding.File], finding)
 	}
+	writer := tabwriter.NewWriter(output, 0, 4, 2, ' ', 0)
 	for _, file := range files {
-		fmt.Fprintf(output, "  %s\n", findingText(shortenHome(file, home)))
 		rows := byFile[file]
 		slices.SortStableFunc(rows, func(left, right Finding) int {
-			if left.StartLine < right.StartLine {
-				return -1
+			if left.StartLine != right.StartLine {
+				return left.StartLine - right.StartLine
 			}
-			if left.StartLine > right.StartLine {
-				return 1
-			}
-			return 0
+			return left.StartColumn - right.StartColumn
 		})
-		writer := tabwriter.NewWriter(output, 0, 4, 2, ' ', 0)
 		for _, finding := range rows {
-			if _, err := fmt.Fprintf(writer, "    %s\t%s\t%s", findingLine(finding), findingText(finding.PatternID), findingText(finding.Secret)); err != nil {
+			if _, err := fmt.Fprintf(writer, "  %s\t%s\t%s", findingLocation(finding, home), findingText(finding.PatternID), findingText(finding.Secret)); err != nil {
 				return err
 			}
 			if finding.Validity != "" {
@@ -292,11 +288,8 @@ func renderFindingFiles(output *strings.Builder, findings []Finding, home string
 				return err
 			}
 		}
-		if err := writer.Flush(); err != nil {
-			return err
-		}
 	}
-	return nil
+	return writer.Flush()
 }
 
 // FormatVerification includes the endpoint so account identifiers are host-qualified.
@@ -323,6 +316,19 @@ func findingLine(finding Finding) string {
 		return "-"
 	}
 	return fmt.Sprintf("%d", finding.StartLine)
+}
+
+// findingLocation formats the finding as path:line:column so terminals and
+// editors can link directly to it.
+func findingLocation(finding Finding, home string) string {
+	location := shortenHome(finding.File, home)
+	if finding.FingerprintBasis != "file" && finding.StartLine > 0 {
+		location += fmt.Sprintf(":%d", finding.StartLine)
+		if finding.StartColumn > 0 {
+			location += fmt.Sprintf(":%d", finding.StartColumn)
+		}
+	}
+	return findingText(location)
 }
 
 func writeFindingHeading(output *strings.Builder, r *render.Renderer, heading string) {

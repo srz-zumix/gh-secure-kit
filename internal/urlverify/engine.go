@@ -47,6 +47,9 @@ type Engine struct {
 	apis     map[string]*apiEntry
 	repos    map[string]*repositoryEntry
 	sanitize *Sanitizer
+	// detected collects secret values found during a run so copied input
+	// fields can be redacted against them before rendering.
+	detected []string
 }
 
 type repositoryEntry struct {
@@ -205,6 +208,7 @@ send:
 	}
 	close(jobs)
 	group.Wait()
+	defer run.clearDetected()
 
 	var result ProcessResult
 	for index := range records {
@@ -221,6 +225,7 @@ send:
 			outcomes[index] = recordFailure(records[index], base, StatusNotScanned, "operation was cancelled", 0)
 		}
 	}
+	run.redactCopiedInput(records, outcomes)
 	run.verifyPending(ctx, outcomes, opts)
 	for _, outcome := range outcomes {
 		result.Results = append(result.Results, outcome.results...)
@@ -362,8 +367,59 @@ func (e *Engine) appendFinding(outcome *recordOutcome, base Result, finding *loc
 			finding:     pendingFinding,
 		})
 	}
+	e.recordDetected(finding)
 	outcome.results = append(outcome.results, result)
 	*finding = localscan.Finding{}
+}
+
+// recordDetected remembers a detected secret value for copied-field redaction.
+func (e *Engine) recordDetected(finding *localscan.Finding) {
+	if finding.Secret == "" {
+		return
+	}
+	e.mu.Lock()
+	e.detected = append(e.detected, finding.Secret)
+	e.mu.Unlock()
+}
+
+func (e *Engine) clearDetected() {
+	e.mu.Lock()
+	for index := range e.detected {
+		e.detected[index] = ""
+	}
+	e.detected = nil
+	e.mu.Unlock()
+}
+
+// redactCopiedInput re-sanitizes the copied input URL and fields of every
+// record against the secret values detected anywhere in the run, so a value
+// detected in context (e.g. "password": "...") is not exposed through another
+// field that copies it without that context.
+func (e *Engine) redactCopiedInput(records []InputRecord, outcomes []recordOutcome) {
+	e.mu.Lock()
+	detected := append([]string(nil), e.detected...)
+	e.mu.Unlock()
+	if len(detected) == 0 {
+		return
+	}
+	sanitizer := e.sanitize.withLiterals(detected)
+	defer func() {
+		for index := range detected {
+			detected[index] = ""
+		}
+		sanitizer.literals = nil
+	}()
+	for index := range outcomes {
+		outcome := &outcomes[index]
+		inputURL := sanitizer.SanitizeString(records[index].URL)
+		for resultIndex := range outcome.results {
+			outcome.results[resultIndex].InputURL = inputURL
+			outcome.results[resultIndex].InputFields = sanitizer.SanitizeMap(records[index].Fields)
+		}
+		for errorIndex := range outcome.errors {
+			outcome.errors[errorIndex].InputURL = inputURL
+		}
+	}
 }
 
 func joinDetails(first, second string) string {

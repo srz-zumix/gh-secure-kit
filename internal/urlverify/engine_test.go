@@ -1296,3 +1296,34 @@ func TestEngineUnityPackagePasswordSkipsGenericInRangeAndWholeFile(t *testing.T)
 		t.Fatal("whole-file scan should report only the password field")
 	}
 }
+
+func TestEngineRedactsCopiedFieldsAgainstDetectedLiterals(t *testing.T) {
+	secret := "p9Q!$literal"
+	api := &fakeGitHubAPI{
+		content: []byte(`{"password":"` + secret + `"}`),
+		refs:    map[string]string{"main": strings.Repeat("a", 40)},
+	}
+	engine := engineForTest(api)
+	records := []InputRecord{
+		{Index: 1, URL: "https://github.com/example/repo/blob/main/config.json", Fields: map[string]interface{}{
+			"note": secret, "excerpt": "password: '" + secret + "'", "owner": "team-a",
+		}},
+		{Index: 2, URL: "https://github.com/example/repo/blob/main/other.json", Fields: map[string]interface{}{"note": "see " + secret}},
+	}
+	result := engine.Run(context.Background(), records, VerifyOptions{MaxConcurrency: 2})
+	if len(result.Results) < 2 || result.Results[0].DetectionStatus != StatusMatched {
+		t.Fatalf("result = %+v", result)
+	}
+	for _, row := range result.Results {
+		encoded, err := json.Marshal(row.InputFields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("copied input leaked a detected secret: %s", encoded)
+		}
+	}
+	if result.Results[0].InputFields["owner"] != "team-a" {
+		t.Fatalf("unrelated field was redacted: %+v", result.Results[0].InputFields)
+	}
+}

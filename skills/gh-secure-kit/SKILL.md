@@ -2141,19 +2141,20 @@ gh secure-kit secret-scanning local check [flags]
 
 Scan local git content for secrets using built-in and user-defined patterns. Exactly one target must be selected: `--unpushed` (default), `--staged`, `--uncommitted`, `--rev-range`, or `--no-git`. With `--rev-range`, commits that are missing from the local repository are read through the GitHub API instead, so a shallow CI checkout can scan a range without cloning the whole history; pass `--no-api` to disable it. The repository is taken from `--repo`, or inferred from the git remotes of `--path`. This is an independent reimplementation and does not use GitHub's official secret scanning patterns. Exits with status 1 if any secret is found.
 
-Default text output groups findings by commit, then file, instead of using a table.
+Default text output groups findings by commit instead of using a table.
 Commit headings show the first 12 characters of the commit ID, author, and date.
-Findings without a commit, such as staged changes or `--no-git` results, are grouped
-directly by file. Files retain their discovery order, and findings within each file
-are sorted by line number. Each finding shows its line, pattern, masked secret,
-and optional verification status, followed by a total count:
+Findings without a commit, such as staged changes or `--no-git` results, are listed
+without a heading. Files retain their discovery order, and findings within each file
+are sorted by line and column. Each finding shows its location as `path:line:column`
+(`path` alone for file-level findings) so terminals and editors can open the line
+directly, followed by its pattern, masked secret, and optional verification status.
+Paths are relative to the scanned directory or repository root. A total count follows:
 
 ```text
 * Commit 0123456789ab
   Author: Example author
   Date: 2026-01-01 12:00:00 UTC
-  config.txt
-    12  example_pattern  masked-value  [inactive]
+  config.txt:12:5  example_pattern  masked-value  [inactive]
 
 1 finding in 1 commit
 ```
@@ -2317,11 +2318,12 @@ are shown as `(no name)` in text, and missing workspaces are omitted. Detected s
 `--show-secret` is set. JSON includes `session_id`, optional `session_name` and
 `workspace`, and `date`.
 
-Default text output groups findings by full session ID, then file. Session
+Default text output groups findings by full session ID. Session
 metadata appears once per group, with groups ordered by their latest log
 modification time (newest first, then by session ID for ties). Logs without a
 session ID are grouped separately by file under `(no session)`. Files retain
-their discovery order and findings within each file are sorted by line number.
+their discovery order and findings within each file are sorted by line and column.
+Each finding starts with a `path:line:column` location that terminals and editors can open.
 For example, with verification enabled:
 
 ```text
@@ -2330,8 +2332,7 @@ For example, with verification enabled:
   Source: cli-sessions
   Workspace: ~/project
   Updated: 2026-01-01 12:00:00 UTC
-  ~/logs/events.jsonl
-    12  example_pattern  masked-value  [inactive]
+  ~/logs/events.jsonl:12:5  example_pattern  masked-value  [inactive]
 
 1 finding in 1 session
 ```
@@ -2644,8 +2645,13 @@ Raw matches receive a fingerprint only when their value boundaries are known.
   pass the same length and entropy checks; keys that only contain one, such as
   `token_hint`, are ignored. Command-line credential flags such as
   `--token=VALUE` and `--token VALUE` are checked as literals, including when
-  embedded in YAML workflow `run` values. Placeholders such as `xxx`, shell
-  variables, and template expressions are ignored. Values can be
+  embedded in YAML workflow `run` values. Placeholders such as `xxx`, `value`, and `placeholder`, shell
+  variables, and template expressions are ignored. Spaced equality comparisons
+  such as `token == ""` are not treated as assignments. In valid Go source,
+  identifiers and other nonliteral expressions, `range` syntax, and format
+  directives in recognized formatting calls are not treated as credentials.
+  Comments and string literals remain scanned; malformed or incomplete Go is
+  scanned without Go syntax filtering. Values can be
   16–1024 bytes; candidates above a separate 4096-byte safety limit are
   reported in `verify` diagnostics, not truncated to produce a fingerprint.
   As an exception, the `psp2PackagePassword` value directly under
@@ -2691,8 +2697,9 @@ patterns:
 allowlist:
   regexes:
     - '^ghp_0{36}$'
-  paths:
-    - internal/localscan/*_test.go
+  path_regexes:
+    - path: 'internal/localscan/*_test.go'
+      regex: '^synthetic-fixture$'
   commits:
     - 461e82a58c0cd9484db7014ba8937022563745d9
   stopwords:
@@ -2710,9 +2717,10 @@ values containing any listed literal, case-insensitively.
 
 `allowlist` entries suppress findings, and a finding is suppressed if any single entry matches:
 
-- `regexes`: Go (RE2) regular expressions evaluated against the matched secret text
-- `paths`: glob pattern (`filepath.Match`) or substring match against the file path
 - `commits`: full commit SHA, exact match
+- `path_regexes`: file path glob or substring and Go (RE2) value regex; both must match the finding
+- `paths`: glob pattern (`filepath.Match`) or substring match against the file path
+- `regexes`: Go (RE2) regular expressions evaluated against the matched secret text
 - `stopwords`: literal substrings checked against the whole line containing the match
 
 Independently of the configuration, a few well-known dummy credentials are always suppressed by exact value: the AWS documentation sample access keys (for example `AKIAIOSFODNN7EXAMPLE`) and the placeholder GitHub token `ghp_invalidinvalidinvalidinvalidinvalid00` used by coding agents. Similar-looking values are still reported.

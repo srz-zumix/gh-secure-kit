@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -78,6 +79,22 @@ func NewScanner(cfg *Config, showSecret bool) (*Scanner, error) {
 				return nil, fmt.Errorf("failed to compile allowlist regex %q: %w", r, err)
 			}
 			allow.Regexes = append(allow.Regexes, re)
+		}
+		for _, scoped := range cfg.Allowlist.PathRegexes {
+			if scoped.Path == "" {
+				return nil, fmt.Errorf("allowlist path regex is missing a path")
+			}
+			if scoped.Regex == "" {
+				return nil, fmt.Errorf("allowlist path regex for %q is empty", scoped.Path)
+			}
+			if _, err := filepath.Match(scoped.Path, ""); err != nil {
+				return nil, fmt.Errorf("invalid allowlist path pattern %q: %w", scoped.Path, err)
+			}
+			re, err := regexp.Compile(scoped.Regex)
+			if err != nil {
+				return nil, fmt.Errorf("failed to compile allowlist path regex for %q: %w", scoped.Path, err)
+			}
+			allow.PathRegexes = append(allow.PathRegexes, PathRegex{Path: scoped.Path, Regex: re})
 		}
 		allow.Paths = cfg.Allowlist.Paths
 		allow.Commits = cfg.Allowlist.Commits
@@ -383,6 +400,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 		if byteMode && stringContent == "" && containsAnyKeywordBytes(byteContent, genericKeywords) {
 			stringContent = string(byteContent)
 		}
+		goContext := newGoSourceContext(frag.FilePath, stringContent)
 		spans := querySpans
 		if frag.credentialKey != "" {
 			value := strings.TrimSpace(stringContent)
@@ -395,6 +413,9 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 		}
 		for _, span := range spans {
 			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
+				continue
+			}
+			if !span.query && goContext.excludes(span.start, span.end) {
 				continue
 			}
 			value := stringContent[span.start:span.end]

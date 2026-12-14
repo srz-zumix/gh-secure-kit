@@ -269,8 +269,7 @@ func TestStreamJSONFragmentsSkipsVSCodeEncryptedThinking(t *testing.T) {
 }
 
 func TestStreamJSONFragmentsKeepsKeyContext(t *testing.T) {
-	secret := "0123456789abcdefghijABCDEFGHIJ0123456789"
-	content := "{\"AWS_SECRET_ACCESS_KEY\":\"" + secret + "\"}"
+	content := `{"password":"7"}`
 	for _, jsonl := range []bool{false, true} {
 		s, err := NewScanner(nil, true)
 		if err != nil {
@@ -280,8 +279,8 @@ func TestStreamJSONFragmentsKeepsKeyContext(t *testing.T) {
 		for _, f := range collectJSONFragments(t, content, jsonl) {
 			findings = append(findings, s.ScanFragment(f)...)
 		}
-		if len(findings) != 1 || findings[0].PatternID != "aws_secret_access_key" {
-			t.Fatalf("jsonl=%v: findings = %+v, want one aws_secret_access_key", jsonl, findings)
+		if len(findings) != 1 || findings[0].PatternID != GenericAPIKey {
+			t.Fatalf("jsonl=%v: findings = %+v, want one %s", jsonl, findings, GenericAPIKey)
 		}
 		if findings[0].StartLine != 1 {
 			t.Errorf("jsonl=%v: StartLine = %d, want 1", jsonl, findings[0].StartLine)
