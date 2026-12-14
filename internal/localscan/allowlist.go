@@ -86,6 +86,19 @@ func (a *Allowlist) Allowed(f Finding, matchedText, lineText string, matchOffset
 	return false
 }
 
+// stopwordLine reports whether line contains a configured stopword.
+func (a *Allowlist) stopwordLine(line string) bool {
+	if a == nil || line == "" {
+		return false
+	}
+	for _, sw := range a.StopWords {
+		if strings.Contains(line, sw) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Allowlist) allowedBytes(f Finding, matchedText, lineText []byte, matchOffset int) bool {
 	if a == nil {
 		return false

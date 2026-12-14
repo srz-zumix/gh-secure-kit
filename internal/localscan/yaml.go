@@ -170,6 +170,9 @@ func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, 
 				frag.sourceColumn = node.Column
 			}
 			frag.DecodePath = decodeStep(frag.DecodePath, "alias")
+			if frag.sourceLine == "" && node.Line > 0 && node.Line <= len(source) {
+				frag.sourceLine = source[node.Line-1]
+			}
 			s.yamlNode(frag, node.Alias, nil, nil, key, secretData, encoded, depth+1)
 		}
 	case yaml.ScalarNode:
@@ -181,6 +184,9 @@ func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, 
 		child := frag
 		child.Line, child.columnOffset = line, -1
 		child.scalarSelected = true
+		if child.sourceLine == "" && node.Line > 0 && node.Line <= len(source) {
+			child.sourceLine = source[node.Line-1]
+		}
 		child.structuredLiteral = credentialKey(key)
 		// Aliases are visited at a greater depth, so only the field itself is exempt.
 		if depth == 0 && s.genericExempt[node] {
@@ -244,27 +250,26 @@ func rawYAMLValueBounded(text string, finding Finding) bool {
 
 // yamlUnscanned scans source regions that decoded values do not cover: comments
 // and the keys of mappings whose values are containers.
-// yamlCommentIndex maps each possible comment text (a line suffix starting at
-// '#', with trailing whitespace removed) to the source lines ending with it, so
-// locating a comment does not rescan the whole document.
+// yamlCommentIndex groups source lines by the length of each suffix that
+// starts at '#' (trailing whitespace removed), so locating a comment only
+// compares lines that can end with it. Keys are integers, keeping indexing
+// linear even for lines made of many '#' characters.
 type yamlCommentIndex struct {
-	lines map[string][]int
-	seen  map[int]bool
+	trimmed []string
+	lines   map[int][]int
+	seen    map[int]bool
 }
 
 func newYAMLCommentIndex(source []string) *yamlCommentIndex {
-	index := &yamlCommentIndex{lines: make(map[string][]int), seen: make(map[int]bool)}
+	index := &yamlCommentIndex{trimmed: make([]string, len(source)), lines: make(map[int][]int), seen: make(map[int]bool)}
 	for i, line := range source {
 		trimmed := strings.TrimRight(line, " \t\r")
-		for offset := 0; ; {
-			hash := strings.IndexByte(trimmed[offset:], '#')
-			if hash < 0 {
-				break
+		index.trimmed[i] = trimmed
+		for offset, c := range []byte(trimmed) {
+			if c == '#' {
+				length := len(trimmed) - offset
+				index.lines[length] = append(index.lines[length], i)
 			}
-			offset += hash
-			suffix := trimmed[offset:]
-			index.lines[suffix] = append(index.lines[suffix], i)
-			offset++
 		}
 	}
 	return index
@@ -285,8 +290,8 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 			}
 			// A comment runs to the end of its line; an earlier occurrence
 			// inside a quoted scalar is followed by its closing quote.
-			for _, index := range comments.lines[text] {
-				if comments.seen[index] {
+			for _, index := range comments.lines[len(text)] {
+				if comments.seen[index] || !strings.HasSuffix(comments.trimmed[index], text) {
 					continue
 				}
 				comments.seen[index] = true

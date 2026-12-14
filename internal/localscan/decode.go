@@ -139,7 +139,8 @@ func (s *Scanner) ScanContentWithDetail(frag Fragment, lines []LineRange) ([]Fin
 func (s *Scanner) ContainsDecodedSecret(value string) bool {
 	scan := contentScan{scanner: s, budget: 3 * len(value)}
 	scan.value(Fragment{Content: value}, value, "", 0)
-	return len(scan.results) > 0
+	// An exhausted budget may leave a deeper encoding layer unchecked.
+	return len(scan.results) > 0 || scan.limited
 }
 
 func stripJSONBOM(text string) string {
@@ -195,6 +196,9 @@ func (s *contentScan) json(frag Fragment, text string, depth int) bool {
 		child.Line, child.Content = line, str.Value
 		child.columnOffset = -1
 		child.structuredLiteral = credentialKey(str.key)
+		if child.sourceLine == "" && str.offset >= 0 && str.offset <= len(text) {
+			child.sourceLine = lineAt(text, str.offset)
+		}
 		if frag.blockPosition != nil {
 			child.blockPosition = jsonBlockPosition(frag.blockPosition, str, text)
 			child.blockShift = jsonStringPrefix(str)
@@ -238,6 +242,9 @@ func (s *contentScan) serviceAccount(frag Fragment, str jsonString) bool {
 		if !s.includes(frag.Line) {
 			return true
 		}
+	}
+	if s.scanner.Allowlist.stopwordLine(frag.sourceLine) {
+		return true
 	}
 	f, ok := s.scanner.makeFinding(*s.scanner.builtinPattern(gcpServiceAccount), frag, privateKey, frag.Content, frag.Line, column)
 	if !ok {
@@ -340,6 +347,9 @@ func (s *contentScan) value(frag Fragment, value, key string, depth int) {
 }
 
 func (s *contentScan) emit(scanner *Scanner, frag Fragment) {
+	if scanner.Allowlist.stopwordLine(frag.sourceLine) {
+		return
+	}
 	for _, finding := range scanner.ScanFragment(frag) {
 		finding.blockValue = frag.blockValue
 		if frag.blockPosition != nil {
