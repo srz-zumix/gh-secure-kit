@@ -147,6 +147,23 @@ func curlPasswords(text string) []valueSpan {
 				j++
 			}
 			for j < len(text) && !strings.ContainsRune(" \t\r\n;|&<>", rune(text[j])) {
+				switch text[j] {
+				case '\\':
+					if j+1 < len(text) {
+						j++
+					}
+				case '"', '\'':
+					// Quoted redirection targets may contain spaces.
+					q := text[j]
+					for j++; j < len(text) && text[j] != q && text[j] != '\n'; j++ {
+						if q == '"' && text[j] == '\\' && j+1 < len(text) {
+							j++
+						}
+					}
+					if j >= len(text) || text[j] == '\n' {
+						j--
+					}
+				}
 				j++
 			}
 			i = j - 1
