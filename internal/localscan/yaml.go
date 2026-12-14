@@ -107,6 +107,9 @@ func (s *contentScan) yamlDocument(frag Fragment) bool {
 	var document yaml.Node
 	decoder := yaml.NewDecoder(strings.NewReader(text))
 	if err := decoder.Decode(&document); err == io.EOF {
+		// Comment-only documents (including a preamble before the first
+		// "---") decode to nothing, so scan their source text directly.
+		s.rawSelected(frag)
 		return true
 	} else if err != nil {
 		// Parser errors may contain source values. Report only the category.
@@ -129,7 +132,7 @@ func (s *contentScan) yamlDocument(frag Fragment) bool {
 		frag.literalBase64 = true
 		s.genericExempt = unityGenericExemptions(frag.FilePath, node)
 		s.yamlNode(frag, node, source, ends, "", false, false, 0)
-		s.yamlUnscanned(frag, node, source, make(map[int]bool))
+		s.yamlUnscanned(frag, node, source, newYAMLCommentIndex(source))
 	}
 	return true
 }
@@ -241,7 +244,33 @@ func rawYAMLValueBounded(text string, finding Finding) bool {
 
 // yamlUnscanned scans source regions that decoded values do not cover: comments
 // and the keys of mappings whose values are containers.
-func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []string, seen map[int]bool) {
+// yamlCommentIndex maps each possible comment text (a line suffix starting at
+// '#', with trailing whitespace removed) to the source lines ending with it, so
+// locating a comment does not rescan the whole document.
+type yamlCommentIndex struct {
+	lines map[string][]int
+	seen  map[int]bool
+}
+
+func newYAMLCommentIndex(source []string) *yamlCommentIndex {
+	index := &yamlCommentIndex{lines: make(map[string][]int), seen: make(map[int]bool)}
+	for i, line := range source {
+		trimmed := strings.TrimRight(line, " \t\r")
+		for offset := 0; ; {
+			hash := strings.IndexByte(trimmed[offset:], '#')
+			if hash < 0 {
+				break
+			}
+			offset += hash
+			suffix := trimmed[offset:]
+			index.lines[suffix] = append(index.lines[suffix], i)
+			offset++
+		}
+	}
+	return index
+}
+
+func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []string, comments *yamlCommentIndex) {
 	if node == nil || node.Kind == yaml.AliasNode {
 		return
 	}
@@ -251,15 +280,17 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 			if text == "" {
 				continue
 			}
-			for index, line := range source {
-				// A comment runs to the end of its line; an earlier occurrence
-				// inside a quoted scalar is followed by its closing quote.
-				column := strings.LastIndex(line, text)
-				if column < 0 || seen[index] || !strings.HasPrefix(text, "#") ||
-					strings.TrimRight(line[column+len(text):], " \t\r") != "" {
+			if !strings.HasPrefix(text, "#") {
+				continue
+			}
+			// A comment runs to the end of its line; an earlier occurrence
+			// inside a quoted scalar is followed by its closing quote.
+			for _, index := range comments.lines[text] {
+				if comments.seen[index] {
 					continue
 				}
-				seen[index] = true
+				comments.seen[index] = true
+				column := len(strings.TrimRight(source[index], " \t\r")) - len(text)
 				s.yamlRaw(frag, text, index+1, column+1)
 				break
 			}
@@ -274,7 +305,7 @@ func (s *contentScan) yamlUnscanned(frag Fragment, node *yaml.Node, source []str
 		}
 	}
 	for _, child := range node.Content {
-		s.yamlUnscanned(frag, child, source, seen)
+		s.yamlUnscanned(frag, child, source, comments)
 	}
 }
 

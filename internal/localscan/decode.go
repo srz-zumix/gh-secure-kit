@@ -138,9 +138,6 @@ func (s *Scanner) ScanContentWithDetail(frag Fragment, lines []LineRange) ([]Fin
 // ContainsDecodedSecret checks a copied report field for encoded credentials.
 func (s *Scanner) ContainsDecodedSecret(value string) bool {
 	scan := contentScan{scanner: s, budget: 3 * len(value)}
-	if !looksLikeJSON(stripJSONBOM(value)) && !strings.ContainsRune(value, '\\') && decodeBase64Text(value) == "" {
-		return false
-	}
 	scan.value(Fragment{Content: value}, value, "", 0)
 	return len(scan.results) > 0
 }
