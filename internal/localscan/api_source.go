@@ -262,7 +262,7 @@ func fragmentsForAPICommit(commit *github.RepositoryCommit, readBlob func(sha st
 		}
 		added := fragmentsFromPatch(f.GetPatch(), f.GetFilename(), sha, author, date)
 		if readBlob != nil && f.GetSHA() != "" && !strings.Contains(f.GetPatch(), "\n+Subproject commit ") &&
-			(len(added) > 0 || f.GetPatch() == "" && (f.GetStatus() == "added" || f.GetStatus() == "modified")) {
+			(len(added) > 0 || f.GetPatch() == "" && (f.GetStatus() == "added" || f.GetStatus() == "modified" || f.GetStatus() == "renamed")) {
 			content, err := readBlob(f.GetSHA())
 			if err != nil {
 				return nil, fmt.Errorf("failed to read file %q at commit %s: %w", f.GetFilename(), sha, err)

@@ -93,7 +93,8 @@ func (s *Scanner) ForRedaction() *Scanner {
 	for i := range patterns {
 		patterns[i].Enabled = true
 	}
-	options := ScanOptions{DecodeDepth: DefaultDecodeDepth}
+	// Never decode less deeply than the scan, so encoded secrets it reports stay redacted.
+	options := ScanOptions{DecodeDepth: max(DefaultDecodeDepth, s.options.DecodeDepth)}
 	// Keep a more permissive configured entropy so redaction never misses
 	// values the scan itself reports; the default threshold still applies otherwise.
 	if s.options.GenericEntropySet && s.options.GenericEntropy < DefaultGenericEntropy {
