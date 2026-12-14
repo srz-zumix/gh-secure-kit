@@ -20,6 +20,9 @@ type Sanitizer struct {
 	// containing one are redacted even when the field lacks the context
 	// (e.g. a key name) that made the value detectable.
 	literals []string
+	// exactLiterals holds detected values too short for substring matching;
+	// they are redacted only when a copied value equals them exactly.
+	exactLiterals []string
 }
 
 // minRedactedLiteralLength avoids redacting unrelated text through very short
@@ -35,16 +38,21 @@ var structuredAssignment = regexp.MustCompile(`["']?([A-Za-z0-9_.\-]+)["']?(?:[ 
 func (s *Sanitizer) withLiterals(values []string) *Sanitizer {
 	copied := *s
 	copied.literals = nil
+	copied.exactLiterals = nil
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		for _, candidate := range []string{value, strings.Trim(value, " \t\r\n\"'")} {
-			if len(candidate) < minRedactedLiteralLength {
+			if candidate == "" {
 				continue
 			}
 			if _, ok := seen[candidate]; ok {
 				continue
 			}
 			seen[candidate] = struct{}{}
+			if len(candidate) < minRedactedLiteralLength {
+				copied.exactLiterals = append(copied.exactLiterals, candidate)
+				continue
+			}
 			copied.literals = append(copied.literals, candidate)
 		}
 	}
@@ -52,12 +60,45 @@ func (s *Sanitizer) withLiterals(values []string) *Sanitizer {
 }
 
 func (s *Sanitizer) containsLiteral(text string) bool {
+	if len(s.exactLiterals) > 0 {
+		trimmed := strings.Trim(text, " \t\r\n\"'")
+		for _, literal := range s.exactLiterals {
+			if text == literal || trimmed == literal {
+				return true
+			}
+		}
+	}
 	for _, literal := range s.literals {
 		if strings.Contains(text, literal) {
 			return true
 		}
 	}
 	return false
+}
+
+// redactLiteral returns the redaction marker when an already-sanitized derived
+// value contains a detected literal, directly or after URL decoding.
+func (s *Sanitizer) redactLiteral(text string) string {
+	if text == "" || text == redactedValue {
+		return text
+	}
+	if s.containsLiteral(text) {
+		return redactedValue
+	}
+	for _, form := range []bool{false, true} {
+		encoded := text
+		for range 8 {
+			decoded := lenientUnescape(encoded, form)
+			if decoded == encoded {
+				break
+			}
+			if s.containsLiteral(decoded) {
+				return redactedValue
+			}
+			encoded = decoded
+		}
+	}
+	return text
 }
 
 // containsStructuredCredential conservatively applies structured-credential

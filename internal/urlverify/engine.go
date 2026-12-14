@@ -408,6 +408,7 @@ func (e *Engine) redactCopiedInput(records []InputRecord, outcomes []recordOutco
 			detected[index] = ""
 		}
 		sanitizer.literals = nil
+		sanitizer.exactLiterals = nil
 	}()
 	for index := range outcomes {
 		outcome := &outcomes[index]
@@ -415,10 +416,28 @@ func (e *Engine) redactCopiedInput(records []InputRecord, outcomes []recordOutco
 		for resultIndex := range outcome.results {
 			outcome.results[resultIndex].InputURL = inputURL
 			outcome.results[resultIndex].InputFields = sanitizer.SanitizeMap(records[index].Fields)
+			redactDerivedFields(sanitizer, &outcome.results[resultIndex])
 		}
 		for errorIndex := range outcome.errors {
 			outcome.errors[errorIndex].InputURL = inputURL
 		}
+	}
+}
+
+// redactDerivedFields applies detected-literal redaction to fields derived
+// from the input URL or scanned content.
+func redactDerivedFields(sanitizer *Sanitizer, result *Result) {
+	result.Repository = sanitizer.redactLiteral(result.Repository)
+	result.Path = sanitizer.redactLiteral(result.Path)
+	result.RequestedRef = sanitizer.redactLiteral(result.RequestedRef)
+	result.ResolvedRef = sanitizer.redactLiteral(result.ResolvedRef)
+	result.DecodePath = sanitizer.redactLiteral(result.DecodePath)
+	result.Detail = sanitizer.redactLiteral(result.Detail)
+	if result.Metadata != nil {
+		metadata := *result.Metadata
+		metadata.ClientEmail = sanitizer.redactLiteral(metadata.ClientEmail)
+		metadata.PrivateKeyID = sanitizer.redactLiteral(metadata.PrivateKeyID)
+		result.Metadata = &metadata
 	}
 }
 
