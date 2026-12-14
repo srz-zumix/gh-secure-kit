@@ -413,9 +413,15 @@ func (e *Engine) redactCopiedInput(records []InputRecord, outcomes []recordOutco
 	for index := range outcomes {
 		outcome := &outcomes[index]
 		inputURL := sanitizer.SanitizeString(records[index].URL)
+		// Sanitize the copied fields once per record and share the read-only
+		// map across that record's result rows to avoid duplicating large values.
+		var inputFields map[string]any
+		if len(outcome.results) > 0 {
+			inputFields = sanitizer.SanitizeMap(records[index].Fields)
+		}
 		for resultIndex := range outcome.results {
 			outcome.results[resultIndex].InputURL = inputURL
-			outcome.results[resultIndex].InputFields = sanitizer.SanitizeMap(records[index].Fields)
+			outcome.results[resultIndex].InputFields = inputFields
 			redactDerivedFields(sanitizer, &outcome.results[resultIndex])
 		}
 		for errorIndex := range outcome.errors {
