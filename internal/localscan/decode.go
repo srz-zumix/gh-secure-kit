@@ -184,6 +184,20 @@ func (s *contentScan) json(frag Fragment, text string, depth int) bool {
 		return false
 	}
 	frag.DecodePath = decodeStep(frag.DecodePath, "json")
+	// Cache the current source line so scalars sharing a (minified) line do
+	// not rescan and copy it for every value.
+	lineStart, lineEnd, cachedLine := -1, -1, ""
+	sourceLineAt := func(offset int) string {
+		if lineStart < 0 || offset < lineStart || offset > lineEnd {
+			lineStart = lineStartAt(text, offset)
+			lineEnd = len(text)
+			if i := strings.IndexByte(text[offset:], '\n'); i >= 0 {
+				lineEnd = offset + i
+			}
+			cachedLine = text[lineStart:lineEnd]
+		}
+		return cachedLine
+	}
 	for _, str := range strs {
 		line := str.Line
 		if frag.Line > 0 {
@@ -197,7 +211,7 @@ func (s *contentScan) json(frag Fragment, text string, depth int) bool {
 		child.columnOffset = -1
 		child.structuredLiteral = credentialKey(str.key)
 		if child.sourceLine == "" && str.offset >= 0 && str.offset <= len(text) {
-			child.sourceLine = lineAt(text, str.offset)
+			child.sourceLine = sourceLineAt(str.offset)
 		}
 		if frag.blockPosition != nil {
 			child.blockPosition = jsonBlockPosition(frag.blockPosition, str, text)
