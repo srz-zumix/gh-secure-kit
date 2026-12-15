@@ -17,12 +17,36 @@ type Fragment struct {
 	// Line, when positive, is reported as the line of every finding in this
 	// fragment (e.g. the JSONL line a decoded string value came from).
 	Line int
+	// sourceLine is the original source line of a decoded structured value,
+	// so allowlist stopwords (e.g. in a trailing comment) still apply.
+	sourceLine string
 	// Source and SessionID identify the Copilot log a fragment came from.
-	Source      string
-	SessionID   string
-	SessionName string
-	Workspace   string
+	Source         string
+	SessionID      string
+	SessionName    string
+	Workspace      string
+	DecodePath     string
+	lines          []LineRange
+	keyFormat      string
+	sourceColumn   int
+	columnOffset   int
+	scalarSelected bool
+	literalBase64  bool
+	// structuredLiteral marks parsed JSON/YAML scalars, whose values are not shell expressions.
+	structuredLiteral bool
+	blockPosition     func(int) (int, int)
+	blockShift        int
+	blockValue        bool
+	curlSpans         []valueSpan
+	curlPrepared      bool
+	curlValue         string
+	credentialKey     string
+	// genericExemptKey excludes generic findings whose assignment key matches exactly.
+	genericExemptKey string
+	issues           *contentIssues
 }
+
+type LineRange struct{ Start, End int }
 
 // Source produces the fragments to be scanned for a given target selection
 // (unpushed commits, staged changes, uncommitted changes, a rev range, or

@@ -1,14 +1,15 @@
 ---
 name: gh-secure-kit
-description: gh-secure-kit is a GitHub CLI extension for security-related dependency management and workflow analysis. Use it to scan GitHub Actions job logs for secrets, lint workflows, analyze workflow dependencies, list SBOM packages, Git submodules, and Unity package manifests, and check/apply recommended GitHub security settings — all directly from the command line via `gh secure-kit`.
+description: gh-secure-kit is a GitHub CLI extension for security-related dependency management and workflow analysis. Use it to scan GitHub blob and Secret Scanning alert URLs and Actions job logs for secrets, lint workflows, analyze workflow dependencies, list SBOM packages, Git submodules, and Unity package manifests, and check/apply recommended GitHub security settings — all directly from the command line via `gh secure-kit`.
 ---
 
 # gh-secure-kit
 
 A GitHub CLI extension (`gh secure-kit`) to manage and inspect GitHub security-related dependencies and workflows.
-It supports secret scanning of GitHub Actions job logs, workflow linting and
-dependency analysis, SBOM-based package listing, Git submodule listing, Unity
-package inspection, and checking/applying recommended GitHub security settings.
+It supports secret scanning of GitHub blob and Secret Scanning alert URLs and Actions job logs, workflow
+linting and dependency analysis, SBOM-based package listing, Git submodule
+listing, Unity package inspection, and checking/applying recommended GitHub
+security settings.
 
 ## Prerequisites
 
@@ -140,7 +141,8 @@ gh secure-kit                      # Root command
 │   │   ├── enable                 # Enable push protection for an org
 │   │   ├── list                   # List push protection configurations
 │   │   └── update                 # Update push protection configurations
-│   └── scan-history               # Get secret scanning scan history
+│   ├── scan-history               # Get secret scanning scan history
+│   └── verify                     # Scan GitHub blob and alert URLs for secrets
 ├── recommended                    # Recommended security settings subcommands
 │   ├── check                      # Check a repository or organization against recommended settings
 │   ├── apply                      # Apply fixes for failing recommendations
@@ -2127,6 +2129,10 @@ gh secure-kit secret-scanning dangling-commits --download-dir ./dangling-secrets
 
 Discovering dangling commits costs roughly one API request per inspected pull request, plus one per candidate commit, so limit the scope with `--pr` or `--limit` on a large repository. Results are cached per pull request, so an interrupted run resumes without re-inspecting the pull requests it already covered. Reading the commit contents costs no API request when it comes from the fetched git objects, but it falls back to the GitHub API, which consumes rate limit, for any commit or file the fetch could not provide; `--no-fetch` reads all contents through the API.
 
+The API fallback reads changed blobs for [shared secret detection](#shared-secret-detection).
+Only added lines can produce text findings for commit diffs. Changed key
+containers are whole-file findings.
+
 ### Scan local git content for secrets (gh secure-kit secret-scanning local check)
 
 ```sh
@@ -2135,19 +2141,20 @@ gh secure-kit secret-scanning local check [flags]
 
 Scan local git content for secrets using built-in and user-defined patterns. Exactly one target must be selected: `--unpushed` (default), `--staged`, `--uncommitted`, `--rev-range`, or `--no-git`. With `--rev-range`, commits that are missing from the local repository are read through the GitHub API instead, so a shallow CI checkout can scan a range without cloning the whole history; pass `--no-api` to disable it. The repository is taken from `--repo`, or inferred from the git remotes of `--path`. This is an independent reimplementation and does not use GitHub's official secret scanning patterns. Exits with status 1 if any secret is found.
 
-Default text output groups findings by commit, then file, instead of using a table.
+Default text output groups findings by commit instead of using a table.
 Commit headings show the first 12 characters of the commit ID, author, and date.
-Findings without a commit, such as staged changes or `--no-git` results, are grouped
-directly by file. Files retain their discovery order, and findings within each file
-are sorted by line number. Each finding shows its line, pattern, masked secret,
-and optional verification status, followed by a total count:
+Findings without a commit, such as staged changes or `--no-git` results, are listed
+without a heading. Files retain their discovery order, and findings within each file
+are sorted by line and column. Each finding shows its location as `path:line:column`
+(`path` alone for file-level findings) so terminals and editors can open the line
+directly, followed by its pattern, masked secret, and optional verification status.
+Paths are relative to the scanned directory or repository root. A total count follows:
 
 ```text
 * Commit 0123456789ab
   Author: Example author
   Date: 2026-01-01 12:00:00 UTC
-  config.txt
-    12  example_pattern  masked-value  [inactive]
+  config.txt:12:5  example_pattern  masked-value  [inactive]
 
 1 finding in 1 commit
 ```
@@ -2189,8 +2196,16 @@ The API cannot return a complete diff for every commit, so the scan fails instea
 #### Token validity checks
 
 Both `local check` and `local copilot` accept the optional `--verify` flag
-(default: `false`). It sends detected, supported tokens to the HTTPS endpoints
-below by default. No validity requests are made without this flag. Only built-in
+(default: `false`) to check the validity of detected values. Supported credentials
+authenticate requests to the provider's official HTTPS endpoints below.
+Detected credentials are used in authentication headers, not uploaded as scan
+contents. Use it to triage leaked credentials: it confirms whether a detected credential
+is still live and, for GitHub tokens, which account owns it, so the credential can
+be revoked. This is the same kind of check GitHub secret scanning validity checks
+perform; each credential is sent only to the provider that issued it, using
+read-only requests.
+Masked output does not mask the credential used to authenticate the request.
+No validity requests are made without this flag. Only built-in
 patterns are eligible; custom patterns and built-in patterns overridden by
 configuration are not verified. `--show-secret` is not required: output remains
 masked by default.
@@ -2205,6 +2220,16 @@ masked by default.
 | npm | GET | `https://registry.npmjs.org/-/whoami` |
 | OpenAI | GET | `https://api.openai.com/v1/models` |
 
+GitHub user tokens use read-only `GET /user`, returning the account's login, ID,
+and type from the same response without additional requests. The optional
+`verification` array in JSON contains each endpoint's `validity` and, when
+available, `github_user` (`login`, `id`, optional `type`). Text output includes
+these identifiers alongside the endpoint. Only these account identifiers are
+retained, not email addresses or the full response. They identify the account,
+not the token's name or permissions. Installation tokens do not return a user.
+Invalid, incomplete, or oversized user responses produce `unknown` with a
+body-free diagnostic; they are never treated as proof of valid authentication.
+
 Text adds a bracketed status to each finding, and JSON adds `validity`, only when verification is
 requested. Results describe the check at that moment:
 
@@ -2216,12 +2241,12 @@ requested. Results describe the check at that moment:
   are not verified and JWTs are never declared `active` by this check.
 - `unsupported`: no verifier exists, including custom or overridden patterns.
 
-AWS credentials, Google API keys, Slack webhook URLs, PyPI tokens, Azure storage
-keys, private keys, and GitHub refresh tokens are unsupported. AWS key IDs and
-secret keys are not paired.
+AWS credentials, Google API keys, Google OAuth client secrets, Slack app-level
+tokens, Slack webhook URLs, PyPI tokens, Azure storage keys, private keys, and
+GitHub refresh tokens are unsupported. AWS key IDs and secret keys are not paired.
 
 To verify GitHub tokens against GitHub Enterprise Server, use the optional
-`--verify-host HOST` with `--verify` (default: empty, which uses `github.com`).
+`--verify-host HOST` with `--verify` (default: no selected hosts, which uses `github.com`).
 Specify a hostname such as `github.example.com`, optionally with a port such as
 `github.example.com:8443`, not a URL. GHES PAT and OAuth checks use
 `https://HOST/api/v3/user`; installation token checks use
@@ -2230,15 +2255,18 @@ endpoints listed above. These endpoints require authentication; `/rate_limit`
 is not used as proof of valid authentication. HTTPS certificate validation remains enabled.
 URLs, paths, credentials, query strings, and fragments are rejected.
 
-GitHub tokens are always checked on GitHub.com. With `--verify-host HOST`, each
-GitHub token is sent to both GitHub.com and the specified host, even if one check
-succeeds. Specifying the default endpoint does not add a duplicate check. Other
+When `--verify-host HOST` is specified, GitHub tokens authenticate only against
+that host; GitHub.com is not added automatically. Repeat the flag to select
+multiple hosts. Every selected host is checked, even if one authenticates.
+Equivalent endpoints and duplicate tokens are checked only once per scan. Other
 providers retain their fixed endpoints. No additional hosts are inferred from
 `gh auth`, `GH_HOST`, or `--repo`.
 
-The combined result is `active` if either host accepts the token, `inactive` only
-if both reject authentication, and `unknown` if neither succeeds and at least one
-check is inconclusive. Without an additional host, the GitHub.com result is used.
+The combined result is `active` if any selected host accepts the token, `inactive`
+only if all reject authentication, and `unknown` if none succeeds and at least
+one check is inconclusive. Without a selected host, the GitHub.com result is used.
+This replaces the former behavior that always checked GitHub.com in addition
+to `--verify-host`. To check both, explicitly select both hosts.
 
 Each unique token, verifier, and endpoint is checked once per scan, with at most four
 concurrent checks and a ten-second timeout per request. Redirects are not followed;
@@ -2269,8 +2297,12 @@ gh secure-kit secret-scanning local check --staged --verify --exclude inactive
 # Ignore both inactive and unknown findings
 gh secure-kit secret-scanning local check --staged --verify --exclude inactive,unknown
 
-# Check GitHub tokens against GitHub.com and one GHES instance
+# Check GitHub tokens only against their issuing GHES instance
 gh secure-kit secret-scanning local check --staged --verify --verify-host github.example.com
+
+# Explicitly check both GitHub.com and a GHES instance
+gh secure-kit secret-scanning local check --staged --verify \
+  --verify-host github.com --verify-host github.example.com
 ```
 
 ### Scan GitHub Copilot session logs for secrets (gh secure-kit secret-scanning local copilot)
@@ -2286,11 +2318,12 @@ are shown as `(no name)` in text, and missing workspaces are omitted. Detected s
 `--show-secret` is set. JSON includes `session_id`, optional `session_name` and
 `workspace`, and `date`.
 
-Default text output groups findings by full session ID, then file. Session
+Default text output groups findings by full session ID. Session
 metadata appears once per group, with groups ordered by their latest log
 modification time (newest first, then by session ID for ties). Logs without a
 session ID are grouped separately by file under `(no session)`. Files retain
-their discovery order and findings within each file are sorted by line number.
+their discovery order and findings within each file are sorted by line and column.
+Each finding starts with a `path:line:column` location that terminals and editors can open.
 For example, with verification enabled:
 
 ```text
@@ -2299,8 +2332,7 @@ For example, with verification enabled:
   Source: cli-sessions
   Workspace: ~/project
   Updated: 2026-01-01 12:00:00 UTC
-  ~/logs/events.jsonl
-    12  example_pattern  masked-value  [inactive]
+  ~/logs/events.jsonl:12:5  example_pattern  masked-value  [inactive]
 
 1 finding in 1 session
 ```
@@ -2477,11 +2509,13 @@ and `unsupported`, as comma-separated values or repeated flags. Selected statuse
 do not block the operation; unselected statuses still block it. Reinstall hooks
 created with the former inactive-only exclusion flag before using this version.
 
-The optional `--hook-verify-host HOST` (default: empty, which uses `github.com`)
-requires `--hook-verify` and embeds `--verify-host HOST` in every scan command.
-It checks GitHub tokens on both GitHub.com and the specified GHES instance, with
-the same host validation and combined validity rules described above. Existing
-hooks containing `--verify-host` use this behavior after upgrading the executable.
+The optional, repeatable `--hook-verify-host HOST` (default: no selected hosts,
+which uses `github.com`) requires `--hook-verify` and embeds each selected
+`--verify-host HOST` in every scan command. Only selected GitHub hosts are checked,
+with the same host validation and combined validity rules described above.
+Existing hooks containing a single `--verify-host` now check only that host after
+upgrading the executable. Reinstall with both `--hook-verify-host github.com` and
+`--hook-verify-host HOST` if both hosts should be checked.
 
 `--merge` (default: `false`, mutually exclusive with `--force` and `--backup`)
 keeps an existing hook that was not generated by this tool, such as the
@@ -2544,13 +2578,112 @@ gh secure-kit secret-scanning local hook uninstall pre-commit
 gh secure-kit secret-scanning local hook uninstall --global
 ```
 
+### Shared secret detection
+
+`secret-scanning verify`, `local check`, `local copilot`, and `dangling-commits`
+share these optional flags:
+
+- `--decode-depth` (default: `4`) limits nested JSON, escape, and base64
+  decoding. `0` disables nested decoding but still parses outer JSON or YAML.
+- `--generic-entropy` sets the minimum Shannon entropy for `generic_api_key`.
+  By default it is `3.5`, or `3.0` for hex. An explicit value applies to both.
+- `--no-generic` (default: `false`) disables `generic_api_key`.
+
+`generic_api_key` normally requires at least 16 characters and applies the
+configured entropy threshold. Recognized credential keys such as `password`,
+`passphrase`, `webhook.secret`, `client_secret`, `api_key`, and `access_token`
+also accept short or low-entropy literals. Matching is case-insensitive and
+recognizes separator variants and dot-qualified keys. Blank values, dynamic
+expressions, explicit placeholders, and allowlisted values are still skipped.
+The 1,024-byte matching limit still applies. Kubernetes Secret `data` is
+decoded before matching; `stringData` stays plain.
+
+Credential parameters such as `token` and `access_token` in HTTP(S) URLs
+are also detected as `generic_api_key`. Fingerprints use the original query
+value only, without decoding percent escapes. The scanner does not send
+these values to a provider for verification.
+
+`curl_basic_auth` detects literal credentials passed to `curl -u`, `curl --user`,
+or `curl --user=`, including quoted arguments and commands in Markdown code
+blocks. Even one-character passwords qualify; dynamic values and placeholders
+are skipped. Fingerprints use only the password after the first colon,
+including any subsequent colons. The scanner does not run curl or send these
+passwords to a provider.
+
+JSON and JSON Lines are recognized by `.json`, `.jsonl`, `.ndjson`, `.tfstate`,
+`.tfstate.backup`, `.ipynb`, and `.har`, or by valid object/array content
+regardless of extension. A UTF-8 BOM is supported. Malformed documents or
+records fall back to raw text. Decoded JSON excludes fields named
+`encryptedContent`, `encrypted_content`, or `encrypted` and their descendants.
+Nested JSON, additional escapes, and qualifying base64 values use a shared
+fragment budget of four times the file size. JSON findings report the outer
+source line and `decode_path`, such as `json>base64>json`.
+
+YAML (`.yaml`, `.yml`) and Unity assets (`.asset`, `.prefab`, `.unity`) use
+YAML scalar rules, including quoted multiline strings and PEM blocks.
+Kubernetes Secret `data` is decoded as Base64; `stringData` is plain text.
+Line selections scan complete YAML scalars that overlap the selection, but not
+unrelated scalars. In literal (`|`) and folded (`>`) blocks, findings report
+the source line of the match and only matches in the selected lines are
+returned. Other multiline scalars can report the scalar's start instead.
+`verify` keeps the original range in `requested_lines`.
+YAML strings are not decoded as Base64 based on appearance. Only Kubernetes
+Secret `data` entries are explicitly Base64-decoded (`yaml>base64`);
+`stringData`, Unity license values, and other YAML values are scanned as written.
+Invalid or non-text `data` entries are skipped without stopping the scan.
+Malformed YAML falls back to raw scanning and reports that fallback.
+Raw matches receive a fingerprint only when their value boundaries are known.
+
+- `generic_api_key` detects high-entropy assignments to credential-like
+  identifiers in YAML/Unity, JSON, C# and XML. It ignores common placeholders,
+  hash-related fields, and sequences, and yields to overlapping dedicated
+  patterns. Named `ac:parameter` values in Confluence storage XML, property
+  list `<string>` values following a credential-like `<key>`, and
+  identifiers ending in `key` are also candidates. In URL query
+  strings, values of credential keys such as `token` are checked as literals,
+  and values of keys ending in a sensitive word, such as `repo_token`, must
+  pass the same length and entropy checks; keys that only contain one, such as
+  `token_hint`, are ignored. Command-line credential flags such as
+  `--token=VALUE` and `--token VALUE` are checked as literals, including when
+  embedded in YAML workflow `run` values. Placeholders such as `xxx`, `value`, and `placeholder`, shell
+  variables, and template expressions are ignored. Spaced equality comparisons
+  such as `token == ""` are not treated as assignments. In valid Go source,
+  identifiers and other nonliteral expressions, `range` syntax, and format
+  directives in recognized formatting calls are not treated as credentials.
+  Comments and string literals remain scanned; malformed or incomplete Go is
+  scanned without Go syntax filtering. Values can be
+  16–1024 bytes; candidates above a separate 4096-byte safety limit are
+  reported in `verify` diagnostics, not truncated to produce a fingerprint.
+  As an exception, the `psp2PackagePassword` value directly under
+  `PlayerSettings` in a file whose path ends with
+  `ProjectSettings/ProjectSettings.asset` is not a `generic_api_key`
+  candidate. The exception requires successfully parsed YAML and the exact
+  key; similar keys, other files, aliases, and the same value under other keys
+  are still checked, and dedicated patterns still apply to that value.
+- `gcp_service_account_key` detects a complete PEM key when its JSON object
+  also contains `type: service_account` and `client_email`. It replaces the
+  overlapping PEM finding. JSON `metadata` includes the email and a masked
+  `private_key_id` if present.
+- `pkcs12_file` recognizes DER PKCS#12 containers up to 8 MiB by content
+  regardless of extension. `jks_file` uses the JKS magic number in files up to
+  1 MiB with a `.p12`, `.pfx`, `.jks`, `.keystore`, `.der` or `.key` extension.
+  These checks do not establish that a private key is present or that the file
+  is password-protected or intact. Other binary formats are not detected.
+  Binary findings have no matched value or line. Local output shows `-` for
+  the line in text and `start_line: 0` in JSON.
+
+Use `secret-scanning local patterns` to list these rules. They do not perform
+provider checks.
+
 ### Local secret scanning configuration file
 
 `secret-scanning local check`, `secret-scanning local copilot`,
-`secret-scanning local patterns`, and `secret-scanning actions` read an optional
+`secret-scanning local patterns`, `secret-scanning actions`,
+`secret-scanning dangling-commits`, and `secret-scanning verify` read an optional
 YAML configuration file. It is auto-discovered as
 `.gh-secure-kit-secret-scanning.yml` in the scanned directory (the current
-directory for `copilot` and `actions`), or specified explicitly with `--config`.
+directory for `copilot`, `actions`, `dangling-commits`, and `verify`), or
+specified explicitly with `--config`.
 
 ```yaml
 patterns:
@@ -2564,8 +2697,9 @@ patterns:
 allowlist:
   regexes:
     - '^ghp_0{36}$'
-  paths:
-    - internal/localscan/*_test.go
+  path_regexes:
+    - path: 'internal/localscan/*_test.go'
+      regex: '^synthetic-fixture$'
   commits:
     - 461e82a58c0cd9484db7014ba8937022563745d9
   stopwords:
@@ -2575,11 +2709,18 @@ allowlist:
 
 `patterns` entries are merged with the built-in patterns; an entry whose `id` matches a built-in pattern replaces that built-in definition. `id` and `regex` are required, `token_type`, `display_name` and `keywords` are optional. `keywords` acts as a case-insensitive pre-filter: the regex is only evaluated when the content contains at least one keyword.
 
+`secret_group` selects the captured value and its starting column (default:
+`0`, the full match); a capture named `secret` takes precedence. Optional
+`entropy` and `min_length` set minimum Shannon entropy and byte length for
+that value. They default to `0` (disabled). Optional `stopwords` exclude
+values containing any listed literal, case-insensitively.
+
 `allowlist` entries suppress findings, and a finding is suppressed if any single entry matches:
 
-- `regexes`: Go (RE2) regular expressions evaluated against the matched secret text
-- `paths`: glob pattern (`filepath.Match`) or substring match against the file path
 - `commits`: full commit SHA, exact match
+- `path_regexes`: file path glob or substring and Go (RE2) value regex; both must match the finding
+- `paths`: glob pattern (`filepath.Match`) or substring match against the file path
+- `regexes`: Go (RE2) regular expressions evaluated against the matched secret text
 - `stopwords`: literal substrings checked against the whole line containing the match
 
 Independently of the configuration, a few well-known dummy credentials are always suppressed by exact value: the AWS documentation sample access keys (for example `AKIAIOSFODNN7EXAMPLE`) and the placeholder GitHub token `ghp_invalidinvalidinvalidinvalidinvalid00` used by coding agents. Similar-looking values are still reported.
@@ -2598,6 +2739,228 @@ gh secure-kit secret-scanning scan-history --repo owner/repo
 # Output as JSON
 gh secure-kit secret-scanning scan-history --repo owner/repo --format json
 ```
+
+### Scan GitHub blob and Secret Scanning alert URLs
+
+```sh
+gh secure-kit secret-scanning verify (--url <url>... | --input <path>) [flags]
+```
+
+Scan GitHub blob URLs with built-in and configured patterns. For alert URLs, report
+GitHub-provided validity and locally scan commit locations. Provide one or more
+`--url` values or one `.json` array / `.jsonl` input file; exactly one input
+source is required. JSON records use the field named by `--url-column` (default:
+`url`). Results default to a table; `json` and `jsonl` are also supported.
+
+Commit page URLs (`/commit/<sha>`) are not accepted and are reported as
+`invalid_input`; specify each file as a blob URL such as
+`https://github.com/OWNER/REPO/blob/<commit-sha>/<path>` instead.
+
+Blob refs must resolve uniquely; ambiguous refs, including branch/tag
+conflicts, are rejected. A blob URL line anchor or alert location selects an
+inclusive range; `--context` (default: `0`) adds surrounding lines.
+`--whole-file` (default: `false`) scans the complete file. Alert locations
+without usable commit, path, and line information, and non-commit location
+types, are reported as `not_scanned`. A local match does not confirm the exact
+secret reported by GitHub. Text files up to 8 MiB are supported. Larger files,
+directories, Git LFS pointers, and unrecognized binary files are not scanned.
+When GitHub omits inline content for a large file, the same API endpoint is
+requested with its raw media type, and the result is checked against the
+reported size and Git blob ID before scanning. Alert locations are retrieved
+in pages of up to 100, with a 100-page limit; reaching it is reported as an
+incomplete processing error while already retrieved locations are retained.
+
+Recognized PKCS#12 and JKS containers report `content_format: pkcs12` or `jks`
+and `resource_status: content_classified`. Enabled file patterns produce a
+`matched` result without matched lines, even when a line range is requested.
+With fingerprinting enabled, the digest uses the Git blob SHA as its input
+(`fingerprint_basis: file`). `--verify` reports `unsupported` for containers
+and does not send them to a provider.
+
+Each match produces a result row; a successful scan with no matches produces a
+`no_match` row. Original JSON input fields are retained under `input` after
+recursive sanitization. `--exclude-repo` retains excluded input as `not_scanned`.
+Alert result rows include a one-based `location_index`. All enabled built-in
+and configured patterns are scanned by default. Repeat `--pattern` to select
+specific IDs. `--status` (default: all)
+filters displayed verification statuses and does not change the exit code.
+Valid values are `active`, `inactive`, `unknown`, `unsupported`,
+`not_requested`, and `not_applicable`. The API-provided `alert_validity` is
+separate.
+
+`--all-patterns` explicitly selects the default set and cannot be combined
+with `--pattern`. Results include `pattern_mode` (`all` or `selected`) and
+scanned results list their `pattern_ids`. `no_match`
+means only that the selected patterns did not match the scanned range; it does
+not establish that the content is safe or contains no secrets.
+
+See [shared secret detection](#shared-secret-detection) for supported formats.
+The entire JSON document is parsed, but only values on selected lines are
+scanned. `structured_status` reports `decoded` or `malformed_raw_fallback`;
+raw fallback is also limited to the selected lines.
+
+The `google_oauth_client_secret` pattern detects
+Google OAuth client secret candidates beginning with `GOCSPX-` followed by at
+least 28 URL-safe characters. This heuristic may include an adjacent suffix
+in the match and fingerprint. It does not establish validity; `--verify`
+reports `unsupported` and makes no provider request for this pattern.
+
+`--check-repository` (default: `false`) checks each host, repository and
+account once per run. `repository_status` distinguishes `exists`, `archived`,
+`not_found_or_no_access`, `authentication_error`, `rate_limited`, `api_error`,
+and `not_checked`; `repository_http_status` records the repository request's
+HTTP status when available. Repository checks and content retrieval are
+independent. An unsuccessful requested repository check is a processing
+error. A 404 does not establish deletion, and this command does not check audit
+logs for deletion. `resource_status` and `resource_stage` describe content or
+alert retrieval separately from the existing `detection_status` and
+`http_status`. Ambiguous or unresolved refs are not attributed to a single
+stage when multiple interpretations were attempted. The command uses the GitHub
+API only; it does not try raw URLs or Git fetch.
+
+The URL host must be GitHub.com or a host in `gh`'s configured authentication
+inventory. Authentication is obtained for that host only; credentials from
+another host are never used as a fallback. With `--verify` (default: `false`),
+detected supported credentials authenticate requests to their provider's
+official HTTPS API. GitHub tokens use each URL's host by default. Optional,
+repeatable `--verify-host HOST` selects one or more configured GitHub hosts
+instead; only those hosts are checked. User tokens use read-only `GET /user`
+(GHES: `/api/v3/user`), returning the account's login, ID, and type from the same
+response without additional requests. Installation tokens use
+`GET /installation/repositories` and do not return a user.
+The optional JSON/JSONL `verification` array records each endpoint's `validity`
+and, when available, `github_user` (`login`, `id`, optional `type`).
+Table output adds an `AUTHENTICATION` column when endpoint results are available.
+These identifiers identify the account, not the token's name or permissions.
+Detected credentials are used in authentication headers, not uploaded as scan
+contents. Use it to triage leaked credentials: it confirms whether a detected credential
+is still live and, for GitHub tokens, which account owns it, so the credential can
+be revoked. This is the same kind of check GitHub secret scanning validity checks
+perform; each credential is sent only to the provider that issued it, using
+read-only requests.
+The command prints actual verification
+destinations to stderr before checking tokens. JWT expiry checks are offline.
+Verification network failures are `unknown`, not `inactive`; unsupported
+patterns are `unsupported`. Non-401 HTTP responses cannot produce `inactive`.
+Matched values are never output. Recognized secrets in the input URL and
+preserved JSON fields are fully redacted. `--fingerprint` selects `none`
+(default), `sha256`, or `hmac-sha256`. SHA-256 fingerprints may allow guessing
+low-entropy values. Table output shows the first 12 hexadecimal
+characters of SHA-256 or HMAC fingerprints. Matched JSON/JSONL results include
+`fingerprint_algorithm` (`sha256`, `hmac-sha256-v1`, or `none`); HMAC results
+also include `fingerprint_key_id`. `none` omits the digest and table
+fingerprint column; HMAC table output shows its key ID once. Unrecognized
+secret formats cannot be guaranteed redacted.
+
+Value fingerprints include `fingerprint_basis: value` and the
+`normalize_version`. The default `--fingerprint-normalize v1` normalizes
+escaping, newlines, and surrounding quotes/whitespace. For a complete PEM key
+it fingerprints the key type and base64 body without wrapping. Older
+fingerprints can differ; use `--fingerprint-normalize none` for the previous
+calculation. If a complete PEM block is unavailable, the finding has no
+fingerprint.
+
+For `hmac-sha256`, supply a key using `--fingerprint-key-env NAME` or
+`--fingerprint-key-file PATH`; these are mutually exclusive. The key must be
+at least 32 bytes, and a key file must be at most 4 KiB. One trailing LF or
+CRLF is removed; further trailing bytes remain part of the key. Keys are raw
+bytes and are not base64- or hex-decoded. There is no command-line option for
+the key value itself. On Unix-like systems, group/other permissions on the key
+file produce a warning. Output cannot replace the key file.
+
+Generate and store a key with restricted permissions:
+
+```sh
+umask 077
+mkdir -p ~/.config/gh-secure-kit
+openssl rand -base64 32 > ~/.config/gh-secure-kit/fingerprint.key
+```
+
+```sh
+gh secure-kit secret-scanning verify \
+  --input findings.jsonl \
+  --fingerprint hmac-sha256 \
+  --fingerprint-key-file ~/.config/gh-secure-kit/fingerprint.key \
+  --format jsonl --output results.jsonl
+```
+
+For CI, populate `GSK_FP_KEY` from the CI secret store and pass its name:
+
+```sh
+gh secure-kit secret-scanning verify \
+  --url 'https://github.com/example/repo/blob/main/config.txt' \
+  --fingerprint hmac-sha256 --fingerprint-key-env GSK_FP_KEY
+```
+
+The key stays in process memory and is not included in output or passed to
+child `gh` processes when sourced from an environment variable. HMAC
+fingerprints remain comparable only while using the same key; rotation changes
+all fingerprints and the key ID. HMAC protects against offline guessing only
+while its key remains secret. The `none` method omits fingerprints and is
+recommended for shared output.
+
+`--output` (default: stdout) writes results to a file. New files use mode
+`0600`; an existing file requires `--overwrite` (default: `false`). Output
+symlinks, non-regular files, and paths referring to the input file are
+rejected. File output is staged in the destination directory and published
+atomically.
+
+Exit codes are `0` for no active result and no processing errors, `1` when an
+alert or verified token is active, `2` for CLI or file-level input-format
+errors, and `3` for row-level processing or output-write errors. Code `3` takes
+precedence over `1`. A processing error still affects the exit code even if
+`--status` filters its result from display.
+
+```sh
+# Scan a GitHub file URL
+gh secure-kit secret-scanning verify \
+  --url 'https://github.com/example/repo/blob/main/config.txt'
+
+# Scan a line range and return JSON
+gh secure-kit secret-scanning verify \
+  --url 'https://github.com/example/repo/blob/main/config.txt#L10-L20' \
+  --context 2 --format json
+
+# Read alert validity and scan its reported commit locations
+gh secure-kit secret-scanning verify \
+  --url 'https://github.com/example/repo/security/secret-scanning/7' \
+  --format json
+
+# Verify detected tokens and save results securely
+gh secure-kit secret-scanning verify \
+  --url 'https://github.com/example/repo/blob/main/config.txt' \
+  --verify --output results.json
+```
+
+**Flags:**
+
+| Flag | Short | Default | Description |
+| ------ | ------- | --------- | ------------- |
+| `--account` | | `""` | Host-specific `gh` account; default active |
+| `--all-patterns` | | `false` | Same as default; exclusive with `--pattern` |
+| `--check-repository` | | `false` | Check repository status once per run |
+| `--config` | | Auto-discover | Local scanner config path |
+| `--context` | | `0` | Context lines around the selected range |
+| `--decode-depth` | | `4` | Nested decode limit; `0` disables |
+| `--exclude-repo` | | `""` | Skip matching `owner/repo` values |
+| `--fingerprint` | | `"none"` | Method: `sha256`, `hmac-sha256`, or `none` |
+| `--fingerprint-key-env` | | `""` | HMAC key environment variable name |
+| `--fingerprint-key-file` | | `""` | HMAC key file path; max 4 KiB |
+| `--fingerprint-normalize` | | `"v1"` | Normalize values; `none` uses legacy |
+| `--format` | | `"table"` | Output: `table`, `json`, or `jsonl` |
+| `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
+| `--input` | | `""` | JSON array or JSONL; exclusive with `--url` |
+| `--max-concurrency` | | `4` | Limit concurrent records and checks |
+| `--no-generic` | | `false` | Disable `generic_api_key` |
+| `--output` | | `""` | Output file; default stdout |
+| `--overwrite` | | `false` | Replace existing file; requires `--output` |
+| `--pattern` | | All enabled | Built-in or configured ID; repeatable |
+| `--status` | | `""` (all) | Filter displayed statuses |
+| `--url` | | none | Repeatable GitHub blob or alert URL |
+| `--url-column` | | `"url"` | JSON field containing the URL |
+| `--verify` | | `false` | Check the validity of detected values |
+| `--verify-host` | | `[]` (input URL host) | Optional configured GitHub hostname, optionally with a port; repeatable, checks only selected hosts; requires `--verify` |
+| `--whole-file` | | `false` | Scan the full file, ignoring selected lines |
 
 ## Repository Security Feature Toggles
 

@@ -35,10 +35,17 @@ var defaultAllowlistValues = map[string][]string{
 // Allowlist filters out findings that are known to be safe, e.g. test
 // fixtures or documentation examples.
 type Allowlist struct {
-	Regexes   []*regexp.Regexp
-	Paths     []string
-	Commits   []string
-	StopWords []string
+	Regexes     []*regexp.Regexp
+	PathRegexes []PathRegex
+	Paths       []string
+	Commits     []string
+	StopWords   []string
+}
+
+// PathRegex applies a value regex only when the finding's file path matches.
+type PathRegex struct {
+	Path  string
+	Regex *regexp.Regexp
 }
 
 // Allowed reports whether matchedText, found on lineText in f.File, should
@@ -65,11 +72,13 @@ func (a *Allowlist) Allowed(f Finding, matchedText, lineText string, matchOffset
 			return true
 		}
 	}
-	for _, p := range a.Paths {
-		if matched, _ := filepath.Match(p, f.File); matched {
+	for _, scoped := range a.PathRegexes {
+		if pathMatches(scoped.Path, f.File) && scoped.Regex.MatchString(matchedText) {
 			return true
 		}
-		if strings.Contains(f.File, p) {
+	}
+	for _, p := range a.Paths {
+		if pathMatches(p, f.File) {
 			return true
 		}
 	}
@@ -80,6 +89,19 @@ func (a *Allowlist) Allowed(f Finding, matchedText, lineText string, matchOffset
 	}
 	for _, sw := range a.StopWords {
 		if strings.Contains(lineText, sw) {
+			return true
+		}
+	}
+	return false
+}
+
+// stopwordLine reports whether line contains a configured stopword.
+func (a *Allowlist) stopwordLine(line string) bool {
+	if a == nil || line == "" {
+		return false
+	}
+	for _, sw := range a.StopWords {
+		if strings.Contains(line, sw) {
 			return true
 		}
 	}
@@ -108,11 +130,13 @@ func (a *Allowlist) allowedBytes(f Finding, matchedText, lineText []byte, matchO
 			return true
 		}
 	}
-	for _, p := range a.Paths {
-		if matched, _ := filepath.Match(p, f.File); matched {
+	for _, scoped := range a.PathRegexes {
+		if pathMatches(scoped.Path, f.File) && scoped.Regex.Match(matchedText) {
 			return true
 		}
-		if strings.Contains(f.File, p) {
+	}
+	for _, p := range a.Paths {
+		if pathMatches(p, f.File) {
 			return true
 		}
 	}
@@ -127,4 +151,9 @@ func (a *Allowlist) allowedBytes(f Finding, matchedText, lineText []byte, matchO
 		}
 	}
 	return false
+}
+
+func pathMatches(pattern, path string) bool {
+	matched, _ := filepath.Match(pattern, path)
+	return matched || strings.Contains(path, pattern)
 }

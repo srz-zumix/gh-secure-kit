@@ -44,59 +44,87 @@ func NewGitSource(t Target) *GitSource {
 
 // Fragments implements Source.
 func (s *GitSource) Fragments() ([]Fragment, error) {
+	var frags []Fragment
+	if err := s.StreamFragments(func(f Fragment) error {
+		frags = append(frags, f)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return frags, nil
+}
+
+// StreamFragments implements FragmentStreamer. Commit targets yield one
+// commit's fragments at a time so each commit's full-file content can be
+// released after it is scanned instead of being held for the whole run.
+func (s *GitSource) StreamFragments(yield func(Fragment) error) error {
 	if s.Target.MaxCommits < 0 {
-		return nil, fmt.Errorf("max-commits must be zero or positive, got %d", s.Target.MaxCommits)
+		return fmt.Errorf("max-commits must be zero or positive, got %d", s.Target.MaxCommits)
 	}
 	repo, err := git.PlainOpenWithOptions(s.Target.RepoPath, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
-		return nil, wrapGitOpenError(s.Target.RepoPath, err)
+		return wrapGitOpenError(s.Target.RepoPath, err)
 	}
 
+	var frags []Fragment
 	switch s.Target.Mode {
 	case TargetUnpushed:
-		return s.scanCommits(repo, "")
+		return s.scanCommits(repo, "", yield)
 	case TargetRevRange:
-		return s.scanCommits(repo, s.Target.RevRange)
+		return s.scanCommits(repo, s.Target.RevRange, yield)
 	case TargetStaged:
-		return s.scanStaged(repo)
+		frags, err = s.scanStaged(repo)
 	case TargetUncommitted:
-		return s.scanUncommitted(repo)
+		frags, err = s.scanUncommitted(repo)
 	default:
-		return nil, fmt.Errorf("unsupported git scan target mode %q", s.Target.Mode)
+		return fmt.Errorf("unsupported git scan target mode %q", s.Target.Mode)
 	}
+	if err != nil {
+		return err
+	}
+	for _, frag := range frags {
+		if err := yield(frag); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // scanCommits collects the commits to scan (either unpushed commits when
-// revRange is empty, or the given rev-range) and returns their added content.
-func (s *GitSource) scanCommits(repo *git.Repository, revRange string) ([]Fragment, error) {
+// revRange is empty, or the given rev-range) and yields their added content
+// one commit at a time.
+func (s *GitSource) scanCommits(repo *git.Repository, revRange string, yield func(Fragment) error) error {
 	startHash, excludeSet, err := s.resolveCommitRange(repo, revRange)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// A zero start hash means there is nothing to scan (e.g. an unborn HEAD).
 	if startHash.IsZero() {
-		return nil, nil
+		return nil
 	}
 
 	commits, truncated, err := collectCommits(repo, startHash, excludeSet, s.Target.MaxCommits)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if truncated {
 		// Fail rather than silently scanning an incomplete history: otherwise a
 		// pre-push hook could let a secret in a later commit reach the remote.
-		return nil, fmt.Errorf("scan aborted: more than %d commits to scan; raise --max-commits or set it to 0 to scan without a limit", s.Target.MaxCommits)
+		return fmt.Errorf("scan aborted: more than %d commits to scan; raise --max-commits or set it to 0 to scan without a limit", s.Target.MaxCommits)
 	}
 
-	var frags []Fragment
 	for _, c := range commits {
 		f, err := fragmentsForCommit(c)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		frags = append(frags, f...)
+		for _, frag := range f {
+			if err := yield(frag); err != nil {
+				return err
+			}
+		}
 	}
-	return frags, nil
+	return nil
 }
 
 // resolveCommitRange resolves the starting commit and the set of ancestor
@@ -300,33 +328,56 @@ func fragmentsForCommit(c *object.Commit) ([]Fragment, error) {
 
 	var frags []Fragment
 	for _, fp := range patch.FilePatches() {
-		_, to := fp.Files()
+		from, to := fp.Files()
 		if to == nil {
 			continue // file deleted, nothing added
+		}
+		if from != nil && from.Hash() == to.Hash() {
+			continue
+		}
+		base := Fragment{FilePath: to.Path(), CommitSHA: c.Hash.String(), Author: c.Author.Name, Date: c.Author.When}
+		if fp.IsBinary() {
+			file, err := c.File(to.Path())
+			if err != nil {
+				return nil, fmt.Errorf("failed to open file %q at commit %s: %w", to.Path(), c.Hash, err)
+			}
+			if file.Size <= 8<<20 {
+				content, err := file.Contents()
+				if err != nil {
+					return nil, fmt.Errorf("failed to read file %q at commit %s: %w", to.Path(), c.Hash, err)
+				}
+				if frag, ok := base.withContent(content); ok && frag.keyFormat != "" {
+					frags = append(frags, frag)
+				}
+			}
+			continue
 		}
 		// Track the destination-file line as we walk the hunks so each added
 		// block records the real line where it starts. Equal and Add chunks
 		// advance the destination line; Delete chunks do not.
 		toLine := 1
+		var added []LineRange
+		var destination strings.Builder
 		for _, chunk := range fp.Chunks() {
 			content := chunk.Content()
 			switch chunk.Type() {
 			case diff.Equal:
+				destination.WriteString(content)
 				toLine += countLines(content)
 			case diff.Delete:
 				// Deleted lines exist only in the source; skip them.
 			case diff.Add:
-				if content != "" && !isBinaryString(content) {
-					frags = append(frags, Fragment{
-						Content:   content,
-						FilePath:  to.Path(),
-						CommitSHA: c.Hash.String(),
-						Author:    c.Author.Name,
-						Date:      c.Author.When,
-						BaseLine:  toLine,
-					})
+				destination.WriteString(content)
+				if n := countLines(content); n > 0 {
+					added = append(added, LineRange{toLine, toLine + n - 1})
 				}
 				toLine += countLines(content)
+			}
+		}
+		if len(added) > 0 {
+			base.lines = added
+			if frag, ok := base.withContent(destination.String()); ok {
+				frags = append(frags, frag)
 			}
 		}
 	}
@@ -362,16 +413,15 @@ func fragmentsFromTree(c *object.Commit) ([]Fragment, error) {
 		if err != nil {
 			return fmt.Errorf("failed to read file %q at commit %s: %w", f.Name, c.Hash, err)
 		}
-		if isBinaryString(content) {
-			return nil
-		}
-		frags = append(frags, Fragment{
-			Content:   content,
+		base := Fragment{
 			FilePath:  f.Name,
 			CommitSHA: c.Hash.String(),
 			Author:    c.Author.Name,
 			Date:      c.Author.When,
-		})
+		}
+		if frag, ok := base.withContent(content); ok {
+			frags = append(frags, frag)
+		}
 		return nil
 	})
 	if err != nil {
@@ -423,13 +473,9 @@ func (s *GitSource) scanStaged(repo *git.Repository) ([]Fragment, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to read staged blob %q: %w", entry.Name, err)
 		}
-		if isBinaryString(content) {
-			continue
+		if frag, ok := (Fragment{FilePath: entry.Name}).withContent(content); ok {
+			frags = append(frags, frag)
 		}
-		frags = append(frags, Fragment{
-			Content:  content,
-			FilePath: entry.Name,
-		})
 	}
 	return frags, nil
 }
@@ -468,13 +514,9 @@ func (s *GitSource) scanUncommitted(repo *git.Repository) ([]Fragment, error) {
 		if closeErr != nil {
 			return nil, fmt.Errorf("failed to close worktree file %q: %w", file, closeErr)
 		}
-		if isBinaryString(string(data)) {
-			continue
+		if frag, ok := (Fragment{FilePath: file}).withContent(string(data)); ok {
+			frags = append(frags, frag)
 		}
-		frags = append(frags, Fragment{
-			Content:  string(data),
-			FilePath: file,
-		})
 	}
 	return frags, nil
 }

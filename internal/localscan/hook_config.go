@@ -231,7 +231,7 @@ func InstallConfigHooks(path string, scope ConfigScope, names []string, opts Ins
 	if err := requireConfigHooks(path, scope); err != nil {
 		return err
 	}
-	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHost)
+	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHosts...)
 	if err != nil {
 		return err
 	}
