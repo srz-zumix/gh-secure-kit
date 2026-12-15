@@ -122,7 +122,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 	f.StringArrayVar(&ignoreIDs, "ignore", nil, "Skip the given rule ID (can be specified multiple times)")
 	f.StringVar(&configFile, "config", "", "Path to a recommended configuration file (default: auto-discover .gh-secure-kit-recommended.yml in the current directory)")
 	f.BoolVar(&fixableOnly, "fixable-only", false, "Only show rules that can be fixed with 'recommended apply'")
-	f.BoolVar(&exitCode, "exit-code", false, "Exit with status 1 if any rule fails; default: always exit 0")
+	f.BoolVar(&exitCode, "exit-code", false, "Exit with status 1 if any rule fails; default: rule failures do not affect exit status")
 	cmdutil.AddFormatFlags(cmd, &exporter)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
