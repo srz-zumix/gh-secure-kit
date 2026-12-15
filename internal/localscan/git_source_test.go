@@ -55,6 +55,37 @@ func commitFile(t *testing.T, repo *git.Repository, dir, name, content, message 
 	}
 }
 
+func TestGitSourceFindsChangedKeyContainer(t *testing.T) {
+	repo, dir := newTestRepo(t)
+	commitFile(t, repo, dir, "notes.txt", "first commit\n", "initial")
+	const jks = "\xfe\xed\xfe\xed\x00\x00\x00\x02"
+	commitFile(t, repo, dir, "identity.jks", jks, "add fixture container")
+	head, err := repo.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := repo.CommitObject(head.Hash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	frags, err := fragmentsForCommit(commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Scan(stubSource{frags: frags}, s)
+	if err != nil || len(got) != 1 || got[0].PatternID != jksFile || got[0].File != "identity.jks" || got[0].Commit != head.Hash().String() {
+		t.Fatalf("unexpected git key scan: %d findings, error %v", len(got), err)
+	}
+	want := plumbing.ComputeHash(plumbing.BlobObject, []byte(jks)).String()
+	if got[0].FingerprintValue(true) != want || got[0].FingerprintValue(false) != want {
+		t.Fatal("key container fingerprint was not based on the Git blob SHA")
+	}
+}
+
 func TestGitSourceUnpushedOnlyScansUnpushedCommits(t *testing.T) {
 	repo, dir := newTestRepo(t)
 
@@ -437,4 +468,59 @@ func newShallowClone(t *testing.T) (*git.Repository, string) {
 		t.Fatalf("failed to shallow clone: %v", err)
 	}
 	return shallow, shallowDir
+}
+
+// TestWrapGitOpenErrorUnknownExtension verifies that wrapGitOpenError
+// handles ErrUnknownExtension with a helpful diagnostic.
+func TestWrapGitOpenErrorUnknownExtension(t *testing.T) {
+	err := wrapGitOpenError("/path/to/repo", git.ErrUnknownExtension)
+	if !errors.Is(err, git.ErrUnknownExtension) {
+		t.Errorf("expected ErrUnknownExtension to be preserved, got: %v", err)
+	}
+	errMsg := err.Error()
+	if !contains(errMsg, "extensions") {
+		t.Errorf("expected helpful message about extensions, got: %s", errMsg)
+	}
+}
+
+// TestWrapGitOpenErrorRepositoryNotExists verifies that wrapGitOpenError
+// handles ErrRepositoryNotExists with ErrLocalContentMissing wrapping.
+func TestWrapGitOpenErrorRepositoryNotExists(t *testing.T) {
+	err := wrapGitOpenError("/path/to/repo", git.ErrRepositoryNotExists)
+	if !errors.Is(err, ErrLocalContentMissing) {
+		t.Errorf("expected ErrLocalContentMissing wrapping, got: %v", err)
+	}
+}
+
+// TestWrapGitOpenErrorOtherError verifies that wrapGitOpenError
+// preserves other errors with path context.
+func TestWrapGitOpenErrorOtherError(t *testing.T) {
+	customErr := errors.New("some other error")
+	err := wrapGitOpenError("/path/to/repo", customErr)
+	if !errors.Is(err, customErr) {
+		t.Errorf("expected original error to be preserved, got: %v", err)
+	}
+	errMsg := err.Error()
+	if !contains(errMsg, "/path/to/repo") {
+		t.Errorf("expected path in error message, got: %s", errMsg)
+	}
+}
+
+func contains(s, substring string) bool {
+	for i := 0; i < len(s); i++ {
+		if len(s[i:]) < len(substring) {
+			return false
+		}
+		match := true
+		for j, c := range substring {
+			if s[i+j] != byte(c) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }

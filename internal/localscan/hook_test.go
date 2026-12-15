@@ -222,7 +222,11 @@ func TestInstallHookVerificationHost(t *testing.T) {
 			{"https://github.example.com", true, true},
 		} {
 			dir := t.TempDir()
-			path, err := InstallHook(dir, name, InstallHookOptions{Verify: tc.verify, VerifyHost: tc.host})
+			var hosts []string
+			if tc.host != "" {
+				hosts = []string{tc.host}
+			}
+			path, err := InstallHook(dir, name, InstallHookOptions{Verify: tc.verify, VerifyHosts: hosts})
 			if tc.wantError {
 				if err == nil {
 					t.Fatal("accepted an invalid verification host or missing verification")
@@ -250,6 +254,31 @@ func TestInstallHookVerificationHost(t *testing.T) {
 			if strings.Count(script, " --verify-host ") != want {
 				t.Fatal("verification host was not included in every scan command")
 			}
+		}
+	}
+}
+
+func TestInstallHookMultipleVerificationHosts(t *testing.T) {
+	for _, name := range HookNames {
+		path, err := InstallHook(t.TempDir(), name, InstallHookOptions{
+			Verify: true, VerifyHosts: []string{"first.example.com", "second.example.com:8443"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := string(data)
+		count := strings.Count(script, "gh secure-kit secret-scanning local check")
+		for _, host := range []string{"first.example.com", "second.example.com:8443"} {
+			if strings.Count(script, "--verify-host "+shellquote.Join(host)) != count {
+				t.Fatal("a selected host was omitted from a generated scan command")
+			}
+		}
+		if strings.Contains(script, "--verify-host github.com") {
+			t.Fatal("generated hooks added an unselected public host")
 		}
 	}
 }

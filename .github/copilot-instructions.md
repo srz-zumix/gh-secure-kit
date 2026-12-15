@@ -2,8 +2,6 @@
 
 指示が曖昧な場合は編集せずに曖昧な箇所を指摘してください。
 
-ソースコード中のコメントは英語で記載
-
 ## README.md
 
 * 各コマンドの Usage を記載します
@@ -51,7 +49,6 @@
     * actions/: GitHub Actions関連のユーティリティ
     * cmdflags/: コマンドラインフラグの共通処理
     * gh/: GitHub APIラッパー・ビジネスロジック層。API呼び出しはgh/client/配下で行い、gh/直下はラッパー・ユーティリティ関数のみ
-      * gh/配下のラッパー関数は必ずctx context.Context, g *GitHubClientを先頭引数に取り、repository.Repository型等を利用する
     * gh/client/: go-github等の外部APIクライアント呼び出し専用。APIレスポンスの整形やエラーラップは行わない
     * logger/: ロギング関連
     * parser/: 入力値のパース・バリデーション等
@@ -59,7 +56,6 @@
   * config/: 設定ファイル関連
   * version/: バージョン情報管理
 * importはローカルパッケージをgithub.com/srz-zumix/go-gh-extension/pkg/<path>で記述し、cmd/から直接github/client/やgo-githubをimportしない
-* コマンド追加時はcmd/配下にcobra.Commandを返すNew<Cmd名>Cmd関数を新設し、親コマンドで登録する
 * コメントは英語で記載し、関数・構造体・パッケージの責務が明確になるよう記述する
 * エラーはcmd/では操作内容を含めてラップし、gh/client/ではラップせずそのまま返す
 * テストコードは*_test.goで実装し、各責務ごとに配置する
@@ -85,8 +81,7 @@
   * コマンドの登録は親コマンドの .go ファイルで行います
   * 関数名は New<コマンド名>Cmd としてください。例えば list コマンドであれば NewListCmd 、add コマンドであれば NewAddCmd となります
 * owner もしくは repo オプションはオプショナルです。文字列が空の場合の処理は不要です
-* cmd package のテストは書きません。オプションの検証はライブラリ側で担保されているものとして扱います
-  * フラグ値の妥当性判定や API 呼び出し前の事前検証など、ライブラリが担保しない判断は RunE に置かず pkg/ もしくは internal/ の関数に切り出してください
+* フラグ値の妥当性判定や API 呼び出し前の事前検証など、ライブラリが担保しない判断は RunE に置かず pkg/ もしくは internal/ の関数に切り出してください
 * サブディレクトリ構成例:
   * cmd/actions/lint.go, cmd/actions/workflow.go など
   * cmd/deps/actions/list.go, cmd/deps/actions/graph.go などの多階層構成も可

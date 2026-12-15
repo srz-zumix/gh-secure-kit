@@ -194,7 +194,9 @@ func (s *DanglingSource) commitFragments(sha string) ([]Fragment, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read dangling commit %s through the GitHub API: %w", sha, err)
 	}
-	return fragmentsForAPICommit(commit)
+	return fragmentsForAPICommit(commit, func(sha string) ([]byte, error) {
+		return readAPIBlob(s.ctx, s.client, s.repo, sha)
+	})
 }
 
 // localCommitFragments reads a commit from the git objects of the fetch
@@ -387,7 +389,7 @@ func (s *DanglingSource) openLocalRepo() (*git.Repository, error) {
 	// worktree's commondir metadata to read fetched commits.
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{EnableDotGitCommonDir: true})
 	if err != nil {
-		return nil, fmt.Errorf("failed to open the git repository at %q: %w", dir, err)
+		return nil, wrapGitOpenError(dir, err)
 	}
 	s.localRepo = repo
 	return repo, nil

@@ -1,10 +1,99 @@
 package localscan
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestScanContentNestedServiceAccount(t *testing.T) {
+	key := "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("A", 64) + "\n-----END PRIVATE KEY-----"
+	const email = "scan-fixture@example.invalid"
+	const keyID = "deadbeef01234567"
+	account, err := json.Marshal(map[string]string{
+		"type": "service_account", "client_email": email, "private_key": key, "private_key_id": keyID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, encoded, decodePath string }{
+		{"terraform.tfstate", base64.StdEncoding.EncodeToString(account), "json>base64>json"},
+		{"fixture", string(account), "json>json"},
+	} {
+		body, err := json.Marshal(tc.encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frag := Fragment{FilePath: tc.path, Content: "\ufeff{\n  \"private_key\": " + string(body) + "\n}"}
+		got, status := s.ScanContent(frag, []LineRange{{2, 2}})
+		if status != StructuredDecoded || len(got) != 1 || got[0].PatternID != gcpServiceAccount ||
+			got[0].StartLine != 2 || got[0].StartColumn != 19 || got[0].DecodePath != tc.decodePath || got[0].FingerprintValue(true) == "" ||
+			got[0].Metadata == nil || got[0].Metadata.ClientEmail != email || got[0].Metadata.PrivateKeyID != "deadbeef********" {
+			t.Fatalf("unexpected %s scan: %s, %d findings", tc.path, status, len(got))
+		}
+		if offLine, _ := s.ScanContent(frag, []LineRange{{1, 1}}); len(offLine) != 0 {
+			t.Fatal("nested account lost its outer line anchor")
+		}
+	}
+	keyJSON, _ := json.Marshal(key)
+	for _, content := range []string{
+		`{"type":"service_account","client_email":"` + email + `","child":{"private_key":` + string(keyJSON) + `}}`,
+		`{"type":"service_account","client_email":"` + email + `","private_key":` + string(keyJSON) + `,"type":"other"}`,
+	} {
+		if got, _ := s.ScanContent(Fragment{Content: content}, nil); len(got) != 1 || got[0].PatternID != "generic_private_key" {
+			t.Fatal("detected an account with fields in different objects or replaced type")
+		}
+	}
+}
+
+func TestScanContentDecodeLimitsAndFallback(t *testing.T) {
+	s, err := NewScanner(&Config{Patterns: []ConfigPattern{{ID: "deep", Regex: `g[z]{5}`}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, _ := json.Marshal(string(`{"encrypted":{"value":"` + testGitHubToken + `"}}`))
+	if got, _ := s.ScanContent(Fragment{Content: `{"data":` + string(nested) + `}`}, nil); len(got) != 0 {
+		t.Fatal("nested encrypted children were scanned")
+	}
+	opaque := base64.StdEncoding.EncodeToString([]byte("\x00" + strings.Repeat("x", 80) + testGitHubToken))
+	bad := strings.TrimSuffix(opaque, "=") + "!"
+	if got, _ := s.ScanContent(Fragment{Content: `{"data":["` + opaque + `","` + bad + `"]}`}, nil); len(got) != 0 {
+		t.Fatal("binary or malformed base64 was decoded")
+	}
+	quoted, _ := json.Marshal(`\u005c` + strings.Repeat("u005c", 8) + "u0067" + strings.Repeat("z", 512))
+	doc := `{"text":` + string(quoted) + `,"plain":"` + testGitHubToken + `"}`
+	if err := s.Configure(ScanOptions{DecodeDepth: 20}); err != nil {
+		t.Fatal(err)
+	}
+	unbounded := contentScan{scanner: s, budget: 20 * len(doc)}
+	if !unbounded.json(Fragment{}, doc, 0) || len(unbounded.results) != 2 {
+		t.Fatal("fixture did not reach its final decode layer with more budget")
+	}
+	if got, _ := s.ScanContent(Fragment{Content: doc}, nil); len(got) != 1 || got[0].PatternID != "github_personal_access_token" {
+		t.Fatal("recursive decoding exceeded the budget or consumed the plaintext scan")
+	}
+	if err := s.Configure(ScanOptions{DecodeDepth: 0}); err != nil {
+		t.Fatal(err)
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 20) + " " + testGitHubToken))
+	if got, _ := s.ScanContent(Fragment{Content: `{"text":"` + encoded + `"}`}, nil); len(got) != 0 {
+		t.Fatal("depth zero decoded a base64 wrapper")
+	}
+	raw := `{"line":"` + testGitHubToken + `"`
+	got, status := s.ScanContent(Fragment{FilePath: "terraform.tfstate.backup", Content: raw}, nil)
+	if status != StructuredMalformed || len(got) != 1 || got[0].DecodePath != "" {
+		t.Fatal("malformed JSON did not fall back to raw scanning")
+	}
+	got, status = s.ScanContent(Fragment{FilePath: "log.ndjson", Content: raw + "\n" + raw + "}"}, nil)
+	if status != StructuredMalformed || len(got) != 2 || got[1].StartLine != 2 || got[1].DecodePath != "json" {
+		t.Fatal("malformed record changed decoding for other NDJSON lines")
+	}
+}
 
 const testGitHubToken = "ghp_0123456789abcdefghijABCDEFGHIJ012345"
 
@@ -180,8 +269,7 @@ func TestStreamJSONFragmentsSkipsVSCodeEncryptedThinking(t *testing.T) {
 }
 
 func TestStreamJSONFragmentsKeepsKeyContext(t *testing.T) {
-	secret := "0123456789abcdefghijABCDEFGHIJ0123456789"
-	content := "{\"AWS_SECRET_ACCESS_KEY\":\"" + secret + "\"}"
+	content := `{"password":"7"}`
 	for _, jsonl := range []bool{false, true} {
 		s, err := NewScanner(nil, true)
 		if err != nil {
@@ -191,8 +279,8 @@ func TestStreamJSONFragmentsKeepsKeyContext(t *testing.T) {
 		for _, f := range collectJSONFragments(t, content, jsonl) {
 			findings = append(findings, s.ScanFragment(f)...)
 		}
-		if len(findings) != 1 || findings[0].PatternID != "aws_secret_access_key" {
-			t.Fatalf("jsonl=%v: findings = %+v, want one aws_secret_access_key", jsonl, findings)
+		if len(findings) != 1 || findings[0].PatternID != GenericAPIKey {
+			t.Fatalf("jsonl=%v: findings = %+v, want one %s", jsonl, findings, GenericAPIKey)
 		}
 		if findings[0].StartLine != 1 {
 			t.Errorf("jsonl=%v: StartLine = %d, want 1", jsonl, findings[0].StartLine)

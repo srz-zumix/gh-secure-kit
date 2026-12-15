@@ -37,9 +37,10 @@ func NewCheckCmd() *cobra.Command {
 		repo          string
 		showSecret    bool
 		verify        bool
-		verifyHost    string
+		verifyHosts   []string
 		exclude       []string
 		maxCommits    int
+		scanOptions   localscan.ScanOptions
 	)
 	opts := &CheckOptions{}
 
@@ -51,13 +52,15 @@ Exactly one target must be selected: --unpushed (default), --staged, --uncommitt
 With --rev-range, commits that are missing from the local repository are read through the GitHub API instead, so a shallow CI checkout can scan a range without cloning the whole history; pass --no-api to disable it.
 The repository is taken from --repo, or inferred from the git remotes of --path.
 This is an independent reimplementation and does not use GitHub's official secret scanning patterns.
-With --verify, supported tokens are sent to their providers' fixed official APIs to check validity; JWT expiry is checked offline. Verification is disabled by default.
-GitHub tokens are always checked on github.com. Use --verify-host HOST with --verify to also check a specific GHES hostname; other providers are unaffected.
+With --verify, supported credentials authenticate requests to their providers' official APIs to check validity. Verification is disabled by default; JWT expiry is checked offline.
+GitHub user tokens authenticate a read-only GET /user request, returning the account login, ID, and type. Installation tokens use GET /installation/repositories instead and do not return a user.
+GitHub.com is the default GitHub verification host. Use --verify-host HOST with --verify to check only that host; repeat the flag to check multiple hosts. Other providers retain their fixed endpoints.
+Credentials are used in authentication headers, not uploaded as file contents. Detected values remain masked unless --show-secret is set. Use it to triage leaked credentials: it confirms whether a detected credential is still live and, for GitHub tokens, which account owns it, so the credential can be revoked. This is the same kind of check GitHub secret scanning validity checks perform; each credential is sent only to the provider that issued it, using read-only requests.
 Use --exclude with --verify to omit findings with selected statuses from output and the exit-status decision. Accepts active, inactive, unknown, and unsupported; separate multiple values with commas or repeat the flag. By default, no statuses are excluded.
 Exits with status 1 if any non-excluded secret is found.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := localscan.ValidateVerificationOptions(verify, exclude, verifyHost); err != nil {
+			if err := localscan.ValidateVerificationOptions(verify, exclude, verifyHosts...); err != nil {
 				return err
 			}
 			mode := localscan.TargetUnpushed
@@ -136,6 +139,10 @@ Exits with status 1 if any non-excluded secret is found.`,
 				return err
 			}
 			scanner.Verify = verify
+			scanOptions.GenericEntropySet = cmd.Flags().Changed("generic-entropy")
+			if err := scanner.Configure(scanOptions); err != nil {
+				return fmt.Errorf("failed to configure scan: %w", err)
+			}
 
 			// --repo is also used to select the repository read through the
 			// API, and --owner/--repo for the pattern configuration, so the
@@ -153,7 +160,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 				return fmt.Errorf("failed to collect scan targets: %w", err)
 			}
 			if verify {
-				if err := localscan.VerifyFindings(cmd.Context(), findings, verifyHost); err != nil {
+				if err := localscan.VerifyFindings(cmd.Context(), findings, verifyHosts...); err != nil {
 					return fmt.Errorf("failed to verify detected secrets: %w", err)
 				}
 			}
@@ -174,6 +181,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 	}
 
 	f := cmd.Flags()
+	scanOptions.AddFlags(f)
 	f.BoolVar(&unpushed, "unpushed", true, "Scan commits reachable from HEAD but not pushed to any remote (default)")
 	f.BoolVar(&staged, "staged", false, "Scan changes currently staged in the index")
 	f.BoolVar(&uncommitted, "uncommitted", false, "Scan modified and untracked files in the worktree")
@@ -183,7 +191,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 	f.StringVar(&rev, "rev", "", "With --unpushed, scan commits reachable from this revision (instead of HEAD) but not from the destination remote; used by the pre-push hook")
 	f.StringVar(&remote, "remote", "", "With --unpushed, exclude only this remote's tracking branches (instead of every remote); used by the pre-push hook")
-	f.BoolVar(&noAPI, "no-api", false, "Do not read commits that are missing from the local repository through the GitHub API (the fallback makes about one API request per commit, so large ranges can be slow or hit rate limits)")
+	f.BoolVar(&noAPI, "no-api", false, "Do not read missing commits and changed files through the GitHub API")
 
 	f.StringVarP(&path, "path", "C", ".", "The repository or directory path to scan")
 	f.StringVar(&configFile, "config", "", "Path to a local secret scanning config file (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
@@ -191,8 +199,8 @@ Exits with status 1 if any non-excluded secret is found.`,
 	f.StringVarP(&owner, "owner", "o", "", "The organization name, used with --pattern-config")
 	f.StringVarP(&repo, "repo", "R", "", "The [HOST/]OWNER/REPO repository, used with --pattern-config and to read commits through the GitHub API")
 	f.BoolVar(&showSecret, "show-secret", false, "Show the full matched secret value instead of a redacted form")
-	f.BoolVar(&verify, "verify", false, "Check supported tokens using their providers' official APIs (sends tokens externally; JWT expiry is checked offline)")
-	f.StringVar(&verifyHost, "verify-host", "", "Additional GitHub hostname to check alongside github.com, optionally with a port (requires --verify)")
+	f.BoolVar(&verify, "verify", false, "Check the validity of detected values")
+	f.StringArrayVar(&verifyHosts, "verify-host", nil, "GitHub hostname to authenticate against, optionally with a port; repeatable, checks only selected hosts (default: github.com; requires --verify)")
 	cmdutil.StringSliceEnumFlag(cmd, &exclude, "exclude", "", nil, localscan.ValidityStatuses, "Exclude findings with these statuses from output and exit status (comma-separated or repeated; requires --verify)")
 	f.IntVar(&maxCommits, "max-commits", 1000, "Maximum number of commits to scan for --unpushed and --rev-range")
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")

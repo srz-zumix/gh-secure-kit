@@ -231,7 +231,7 @@ func InstallConfigHooks(path string, scope ConfigScope, names []string, opts Ins
 	if err := requireConfigHooks(path, scope); err != nil {
 		return err
 	}
-	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHost)
+	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHosts...)
 	if err != nil {
 		return err
 	}
@@ -365,9 +365,11 @@ type DedupeAction struct {
 }
 
 // DedupeHooks removes redundant scan installations so each event runs the scan once.
-// A repository-local registration identical to the global one is removed, and a
-// managed hook file or merged block is removed while Git runs a managed config
-// registration for the event. Unmanaged hooks and registrations are never touched.
+// A repository-local registration identical to the global one is removed.
+// A managed hook file or merged block is removed only when its scan commands
+// match an active managed config registration for the event and its directory
+// resolves to the common Git directory's hooks subdirectory.
+// Unmanaged hooks and registrations are never touched.
 func DedupeHooks(path string, names []string) ([]DedupeAction, error) {
 	dir, err := HooksDir(path)
 	if err != nil {

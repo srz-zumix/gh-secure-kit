@@ -69,21 +69,19 @@ func TestVerificationGitHubEnterpriseRouting(t *testing.T) {
 					if pattern == "github_app_token" {
 						endpoint.Path = "/api/v3/installation/repositories"
 					}
+
 				}
 				if request.Host != endpoint.Host || request.URL.Path != endpoint.Path {
 					t.Error("token was routed to an unexpected host or API path")
 				}
 				writer.WriteHeader(http.StatusOK)
-				writeVerificationResponse(t, writer, `{"ok":true}`)
+				writeVerificationResponse(t, writer, `{"ok":true,"login":"example-user","id":123,"type":"User"}`)
 			})
 			findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: pattern}}
 			if err := verifyFindings(context.Background(), findings, client, host); err != nil {
 				t.Fatal(err)
 			}
 			wantRequests, wantPublic := int32(1), int32(0)
-			if provider.github {
-				wantRequests, wantPublic = 2, 1
-			}
 			if requests.Load() != wantRequests || publicRequests.Load() != wantPublic || findings[0].Validity != ValidityActive || findings[0].rawSecret != "" {
 				t.Fatal("incorrect result or verification destinations")
 			}
@@ -91,6 +89,22 @@ func TestVerificationGitHubEnterpriseRouting(t *testing.T) {
 				t.Fatal("host selection modified the shared provider table")
 			}
 		})
+	}
+}
+
+func TestVerificationCancellationMarksUnsentFindingInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	findings := []Finding{{
+		rawSecret:           testGitHubToken,
+		verificationPattern: "github_personal_access_token",
+	}}
+	err := verifyFindingsWithHosts(ctx, findings, &http.Client{Timeout: time.Second}, []string{"github.com"}, 1, false)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("verifyFindingsWithHosts() error = %v, want context cancellation", err)
+	}
+	if findings[0].Validity != ValidityUnknown || !findings[0].VerificationInterrupted || findings[0].rawSecret != "" {
+		t.Fatalf("cancelled finding was not safely marked: %+v", findings[0])
 	}
 }
 
@@ -138,13 +152,14 @@ func TestVerificationGitHubInstallationProbe(t *testing.T) {
 				writeVerificationResponse(t, writer, `{"total_count":0,"repositories":[]}`)
 			})
 			findings := []Finding{{rawSecret: "synthetic-installation-token", verificationPattern: "github_app_token"}}
-			if err := verifyFindings(context.Background(), findings, client, host); err != nil {
+			var hosts []string
+			if host != "" {
+				hosts = []string{host}
+			}
+			if err := verifyFindings(context.Background(), findings, client, hosts...); err != nil {
 				t.Fatal(err)
 			}
 			wantRequests := int32(1)
-			if host == "github.example.com:8443" {
-				wantRequests = 2
-			}
 			if findings[0].Validity != ValidityActive || requests.Load() != wantRequests {
 				t.Fatal("incorrect installation validity or duplicate verification")
 			}
@@ -178,7 +193,7 @@ func TestVerificationGitHubEnterpriseRejection(t *testing.T) {
 			if err := verifyFindings(context.Background(), findings, client, "github.example.com"); err != nil {
 				t.Fatal(err)
 			}
-			if requests.Load() != 2 || findings[0].Validity != tc.want {
+			if requests.Load() != 1 || findings[0].Validity != tc.want {
 				t.Fatal("unexpected retry, redirect, or validity")
 			}
 		})
@@ -215,9 +230,15 @@ func TestVerificationGitHubCombinedValidity(t *testing.T) {
 				case "github.example.com":
 					enterpriseRequests.Add(1)
 					writer.WriteHeader(tc.enterpriseStatus)
+					if tc.enterpriseStatus == http.StatusOK {
+						writeVerificationResponse(t, writer, `{"login":"enterprise-user","id":123}`)
+					}
 				case "api.github.com":
 					publicRequests.Add(1)
 					writer.WriteHeader(tc.publicStatus)
+					if tc.publicStatus == http.StatusOK {
+						writeVerificationResponse(t, writer, `{"login":"public-user","id":456}`)
+					}
 				default:
 					t.Error("verification used an unexpected destination")
 					writer.WriteHeader(http.StatusInternalServerError)
@@ -227,7 +248,7 @@ func TestVerificationGitHubCombinedValidity(t *testing.T) {
 				{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"},
 				{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"},
 			}
-			if err := verifyFindings(context.Background(), findings, client, "github.example.com"); err != nil {
+			if err := verifyFindings(context.Background(), findings, client, "github.example.com", "github.com"); err != nil {
 				t.Fatal(err)
 			}
 			if enterpriseRequests.Load() != 1 || publicRequests.Load() != 1 {
@@ -259,9 +280,14 @@ func TestVerificationGitHubPublicHostNotDuplicated(t *testing.T) {
 					t.Error("verification used an unexpected destination")
 				}
 				writer.WriteHeader(http.StatusOK)
+				writeVerificationResponse(t, writer, `{"login":"example-user","id":123}`)
 			})
 			findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"}}
-			if err := verifyFindings(context.Background(), findings, client, host); err != nil {
+			var hosts []string
+			if host != "" {
+				hosts = []string{host}
+			}
+			if err := verifyFindings(context.Background(), findings, client, hosts...); err != nil {
 				t.Fatal(err)
 			}
 			if requests.Load() != 1 || findings[0].Validity != ValidityActive {
@@ -279,9 +305,11 @@ func TestVerificationHostValidation(t *testing.T) {
 	}{
 		{true, []string{"github.example.com"}, false},
 		{false, []string{"github.example.com"}, true},
-		{false, []string{""}, false},
+		{false, nil, false},
+		{true, []string{""}, true},
 		{true, []string{"https://github.example.com"}, true},
-		{true, []string{"github.example.com", "other.example.com"}, true},
+		{true, []string{"github.example.com", "other.example.com"}, false},
+		{true, []string{"github.example.com", "https://other.example.com"}, true},
 	} {
 		if err := ValidateVerificationOptions(tc.verify, nil, tc.hosts...); (err != nil) != tc.wantError {
 			t.Fatal("unexpected verification host validation result")
@@ -294,6 +322,112 @@ func TestVerificationHostValidation(t *testing.T) {
 	findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"}}
 	if err := verifyFindings(context.Background(), findings, client, "https://github.example.com"); err == nil || findings[0].rawSecret != "" {
 		t.Fatal("invalid host did not fail or retained a raw secret")
+	}
+}
+
+func TestVerificationSelectedHostsAndIdentity(t *testing.T) {
+	var first, second atomic.Int32
+	client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.ContentLength != 0 ||
+			request.Header.Get("Authorization") != "Bearer "+testGitHubToken ||
+			request.URL.Path != "/api/v3/user" {
+			t.Error("unexpected authentication request")
+		}
+		switch request.Host {
+		case "first.example.com":
+			first.Add(1)
+			writeVerificationResponse(t, writer, `{"login":"example-user","id":123,"type":"User","email":"ignored@example.invalid","secret":"`+testGitHubToken+`"}`)
+		case "second.example.com":
+			second.Add(1)
+			writer.WriteHeader(http.StatusUnauthorized)
+		default:
+			t.Error("a token was sent to an unselected host")
+		}
+	})
+	findings := []Finding{
+		{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"},
+		{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"},
+	}
+	if err := verifyFindings(context.Background(), findings, client, "first.example.com", "FIRST.EXAMPLE.COM:443", "second.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if first.Load() != 1 || second.Load() != 1 {
+		t.Fatal("duplicate tokens or host aliases caused extra authentication requests")
+	}
+	for _, finding := range findings {
+		if finding.Validity != ValidityActive || len(finding.Verification) != 2 || finding.rawSecret != "" {
+			t.Fatalf("incorrect combined result: %+v", finding)
+		}
+		check := finding.Verification[0]
+		if check.Endpoint != "https://first.example.com/api/v3/user" || check.GitHubUser == nil ||
+			check.GitHubUser.Login != "example-user" || check.GitHubUser.ID != 123 || check.GitHubUser.Type != "User" ||
+			finding.Verification[1].Validity != ValidityInactive || finding.Verification[1].GitHubUser != nil {
+			t.Fatalf("incorrect endpoint or account metadata: %+v", finding.Verification)
+		}
+		data, err := json.Marshal(finding)
+		if err != nil || strings.Contains(string(data), testGitHubToken) || strings.Contains(string(data), "ignored@example.invalid") {
+			t.Fatal("verification output exposed a credential or non-allowlisted user data")
+		}
+	}
+}
+
+func TestVerificationInvalidUserResponse(t *testing.T) {
+	for name, body := range map[string]string{
+		"malformed":       `<html>unexpected</html>`,
+		"missing account": `{}`,
+		"invalid id":      `{"login":"example-user","id":0}`,
+		"invalid login":   `{"login":"example\nuser","id":123}`,
+		"invalid type":    `{"login":"example-user","id":123,"type":"unknown"}`,
+		"trailing data":   `{"login":"example-user","id":123} {}`,
+		"too large":       `{"login":"example-user","id":123,"extra":"` + strings.Repeat("a", 65536) + `"}`,
+		"token echoed":    `{"login":"` + testGitHubToken + `","id":123}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+				writeVerificationResponse(t, writer, body)
+			})
+			findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"}}
+			if err := verifyFindings(context.Background(), findings, client); err != nil {
+				t.Fatal(err)
+			}
+			if findings[0].Validity != ValidityUnknown || len(findings[0].Verification) != 1 ||
+				findings[0].Verification[0].GitHubUser != nil ||
+				findings[0].Verification[0].Detail != "GitHub user response is invalid or incomplete" {
+				t.Fatalf("invalid response produced a success-shaped result: %+v", findings)
+			}
+		})
+	}
+}
+
+func TestVerificationValidatesAllHostsBeforeRequests(t *testing.T) {
+	client := &http.Client{Transport: verificationRoundTripper(func(*http.Request) (*http.Response, error) {
+		t.Error("invalid host list triggered an authentication request")
+		return nil, errors.New("network disabled")
+	})}
+	findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"}}
+	if err := verifyFindings(context.Background(), findings, client, "first.example.com", "https://second.example.com"); err == nil ||
+		findings[0].rawSecret != "" || findings[0].verificationPattern != "" {
+		t.Fatal("invalid host list did not fail safely before verification")
+	}
+}
+
+func TestVerificationCancellationPreservesCompletedHost(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.Host == "first.example.com" {
+			writer.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		cancel()
+		<-request.Context().Done()
+	})
+	findings := []Finding{{rawSecret: testGitHubToken, verificationPattern: "github_personal_access_token"}}
+	err := verifyFindingsWithHostSets(ctx, findings, client, [][]string{{"first.example.com", "second.example.com"}}, 1, false)
+	if !errors.Is(err, context.Canceled) || findings[0].Validity != ValidityUnknown ||
+		!findings[0].VerificationInterrupted || len(findings[0].Verification) != 2 ||
+		findings[0].Verification[0].Validity != ValidityInactive || findings[0].Verification[1].Validity != ValidityUnknown {
+		t.Fatalf("cancellation discarded a completed host or implied all inactive: %+v, %v", findings, err)
 	}
 }
 
@@ -456,6 +590,9 @@ func TestVerificationProviderResponses(t *testing.T) {
 				if (pattern == "sendgrid_api_key" || pattern == "openai_api_key") && tc.status == http.StatusUnauthorized {
 					tc.want = ValidityUnknown
 				}
+				if provider.github && pattern != "github_app_token" && tc.status == http.StatusOK {
+					tc.body = `{"login":"example-user","id":123,"type":"User"}`
+				}
 				t.Run(tc.name, func(t *testing.T) {
 					client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
 						endpoint, _ := url.Parse(provider.url)
@@ -534,6 +671,20 @@ func TestVerificationProviderSpecificErrors(t *testing.T) {
 	}
 }
 
+func TestConservativeVerificationDoesNotMarkNon401Inactive(t *testing.T) {
+	client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusOK)
+		writeVerificationResponse(t, writer, `{"ok":false,"error":"token_revoked"}`)
+	})
+	findings := []Finding{{rawSecret: "synthetic-token", verificationPattern: "slack_token"}}
+	if err := verifyFindingsWithHosts(context.Background(), findings, client, nil, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if findings[0].Validity != ValidityUnknown {
+		t.Fatalf("conservative validity = %q", findings[0].Validity)
+	}
+}
+
 func TestVerificationDoesNotFollowRedirects(t *testing.T) {
 	var requests atomic.Int32
 	client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
@@ -576,6 +727,7 @@ func TestVerificationDeduplicatesAndLimitsConcurrency(t *testing.T) {
 		}
 		<-release
 		writer.WriteHeader(http.StatusOK)
+		writeVerificationResponse(t, writer, `{"login":"example-user","id":123}`)
 	})
 	var findings []Finding
 	for index := range 6 {

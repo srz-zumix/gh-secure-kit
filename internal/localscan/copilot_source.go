@@ -3,8 +3,6 @@ package localscan
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/srz-zumix/go-gh-extension/pkg/copilotext"
 )
@@ -39,11 +37,6 @@ func (s *CopilotSource) StreamFragments(yield func(Fragment) error) error {
 		if err != nil {
 			return fmt.Errorf("failed to read file %q: %w", file.Path, err)
 		}
-		content := string(data)
-		if isBinaryString(content) {
-			return nil
-		}
-
 		base := Fragment{
 			FilePath:    file.Path,
 			Date:        file.ModifiedAt,
@@ -52,13 +45,9 @@ func (s *CopilotSource) StreamFragments(yield func(Fragment) error) error {
 			SessionName: file.SessionName,
 			Workspace:   file.Workspace,
 		}
-		switch strings.ToLower(filepath.Ext(file.Path)) {
-		case ".jsonl":
-			return streamJSONFragments(content, true, base, yield)
-		case ".json":
-			return streamJSONFragments(content, false, base, yield)
+		if frag, ok := base.withContent(string(data)); ok {
+			return yield(frag)
 		}
-		base.Content = content
-		return yield(base)
+		return nil
 	})
 }

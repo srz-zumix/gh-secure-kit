@@ -4,9 +4,11 @@ Copyright © 2025 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"errors"
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/gh-secure-kit/internal/urlverify"
 	"github.com/srz-zumix/gh-secure-kit/version"
 	"github.com/srz-zumix/go-gh-extension/pkg/actions"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh/guardrails"
@@ -32,6 +34,10 @@ var rootCmd = &cobra.Command{
 func Execute() {
 	err := rootCmd.Execute()
 	if err != nil {
+		var exitError *urlverify.ExitCodeError
+		if errors.As(err, &exitError) && exitError.Code >= 1 && exitError.Code <= 3 {
+			os.Exit(exitError.Code)
+		}
 		os.Exit(1)
 	}
 }
