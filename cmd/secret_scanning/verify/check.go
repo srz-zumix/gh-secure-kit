@@ -113,7 +113,7 @@ selected SHA-256 fingerprints may permit guessing low-entropy values.`,
 	flags.StringVar(&inputFile, "input", "", "Input file in JSON array or JSONL format")
 	flags.StringVar(&urlColumn, "url-column", "url", "JSON field containing the URL (default: url)")
 	flags.StringVar(&outputFile, "output", "", "Write results to a file")
-	flags.StringVar(&format, "format", "table", "Output format: table, json, or jsonl")
+	flags.StringVar(&format, "format", "table", "Output format: "+urlverify.OutputFormatHelp)
 	flags.IntVar(&contextLines, "context", 0, "Include surrounding lines around a blob or alert-location range")
 	flags.BoolVar(&wholeFile, "whole-file", false, "Scan the whole file instead of the selected URL or alert-location lines")
 	flags.StringArrayVar(&patterns, "pattern", nil, "Built-in or configured pattern ID to scan (repeatable)")

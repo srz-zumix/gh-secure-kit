@@ -6,21 +6,17 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// SetDefaultOptions holds the format exporter for set-default command output.
-type SetDefaultOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewSetDefaultCmd returns the code-security configurations set-default command
 func NewSetDefaultCmd() *cobra.Command {
 	var owner string
 	var defaultForNewRepos string
-	opts := &SetDefaultOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "set-default <configuration-id>",
@@ -48,7 +44,7 @@ func NewSetDefaultCmd() *cobra.Command {
 				return fmt.Errorf("failed to set default code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderDefaultCodeSecurityConfiguration(d)
 		},
 	}
@@ -56,6 +52,6 @@ func NewSetDefaultCmd() *cobra.Command {
 	f.StringVarP(&owner, "owner", "o", "", "The organization name")
 	cmdutil.StringEnumFlag(cmd, &defaultForNewRepos, "default-for-new-repos", "", "", gh.CodeSecurityDefaultForNewRepos, "Repository types this configuration applies to by default")
 	_ = cmd.MarkFlagRequired("default-for-new-repos")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

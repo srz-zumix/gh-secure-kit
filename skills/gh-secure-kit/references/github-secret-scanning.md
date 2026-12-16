@@ -294,6 +294,7 @@ indicate a GitHub outage. Errors while resolving explicit `--run` or `--job`
 targets or listing workflows also stop the scan. Findings already collected
 are output even if a later error stops the scan. Findings are grouped by
 workflow, run, attempt, and job; `--format json` includes this metadata.
+Use `--format markdown` (or `--format md`) to wrap findings in a fenced code block.
 `--jq` and `--template` require `--format json`. Coverage and warnings are
 written to stderr; filtered counts refer to listed jobs. A finding or any
 error causes a nonzero exit; otherwise the exit status is 0, even when logs were
@@ -425,7 +426,7 @@ jobs:
 | ---- | ----- | ------- | ----------- |
 | `--allow-in-progress` | | `false` | Allow unfinished explicit runs |
 | `--config` | | Auto-discover | Local scanner configuration path |
-| `--format` | | Text | Output format: `json` |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--job` | | All jobs | Job ID or exact name; repeatable |
 | `--jq` | `-q` | None | Filter JSON with a jq expression |
 | `--location-url` | | `false` | Add verified step-line links on findings |

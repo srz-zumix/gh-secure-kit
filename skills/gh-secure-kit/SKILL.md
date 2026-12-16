@@ -30,3 +30,7 @@ gh auth status
 | Check, apply, or document recommended security settings | [Recommended security settings](references/recommended-settings.md) |
 
 When a request spans multiple goals, read each applicable guide. Command availability and flags may differ by extension version; consult `gh secure-kit <command> --help` when the installed version is authoritative.
+
+Use `--format markdown` (alias `md`) for shareable tables or fenced details and
+findings on supported commands. Use JSON for structured processing; `--jq`
+and `--template`, where available, require `--format json`.

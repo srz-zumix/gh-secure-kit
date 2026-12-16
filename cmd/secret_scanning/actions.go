@@ -6,21 +6,22 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
 // NewActionsCmd returns the secret-scanning actions command.
 func NewActionsCmd() *cobra.Command {
 	var (
-		repo       string
-		configFile string
-		showSecret bool
-		runInputs  []string
-		opts       localscan.ActionsScanOptions
-		exporter   cmdutil.Exporter
+		repo          string
+		configFile    string
+		showSecret    bool
+		runInputs     []string
+		opts          localscan.ActionsScanOptions
+		renderOptions render.RendererOptions
 	)
 	cmd := &cobra.Command{
 		Use:   "actions",
@@ -80,8 +81,7 @@ Exits with status 1 if any secret is found, 130 if interrupted without findings.
 			if scanErr != nil {
 				scanErr = fmt.Errorf("failed to scan Actions logs: %w", scanErr)
 			}
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: exporter})
-			renderErr := localscan.RenderActionsFindings(renderer, result.Findings)
+			renderErr := renderoutput.RenderDetail(render.NewRenderer(renderOptions), result.Findings, localscan.RenderActionsFindings)
 			if renderErr != nil {
 				renderErr = fmt.Errorf("failed to render Actions findings: %w", renderErr)
 			}
@@ -115,6 +115,6 @@ Exits with status 1 if any secret is found, 130 if interrupted without findings.
 	f.StringVar(&configFile, "config", "", "Path to local secret scanning config (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
 	f.BoolVar(&showSecret, "show-secret", false, "Show full matched secrets instead of redacted values")
 	cmd.MarkFlagsMutuallyExclusive("run", "runs-per-workflow")
-	cmdutil.AddFormatFlags(cmd, &exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

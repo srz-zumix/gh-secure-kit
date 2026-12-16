@@ -3,20 +3,16 @@ package globaladvisories
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// GetOptions holds the format exporter for global get command output.
-type GetOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewGetCmd returns the security-advisories global get command.
 func NewGetCmd() *cobra.Command {
-	opts := &GetOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "get <ghsa-id>",
@@ -37,10 +33,9 @@ func NewGetCmd() *cobra.Command {
 				return fmt.Errorf("failed to get global security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
-			return renderer.RenderGlobalSecurityAdvisory(advisory)
+			return renderoutput.RenderDetail(render.NewRenderer(renderOptions), advisory, (*render.Renderer).RenderGlobalSecurityAdvisory)
 		},
 	}
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

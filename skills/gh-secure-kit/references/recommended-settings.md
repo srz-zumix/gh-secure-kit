@@ -126,7 +126,7 @@ gh secure-kit recommended check --status fail
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--exit-code` | | `false` | Exit with status 1 if any rule fails; default: rule failures do not affect exit status |
 | `--fixable-only` | | `false` | Only show rules that can be fixed with `recommended apply` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (checks organization-scoped rules) |
@@ -171,7 +171,7 @@ gh secure-kit recommended apply --dryrun
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Optional YAML configuration path; default: auto-discover `.gh-secure-kit-recommended.yml` in the current directory |
 | `--dryrun` | `-n` | `false` | Report the fixes that would be applied, without changing anything |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--ignore` | | | Skip the given rule ID (can be specified multiple times) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (applies organization-scoped fixes) |
@@ -264,7 +264,7 @@ gh secure-kit recommended list --fixable-only --severity medium
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--fixable-only` | | `false` | Only list rules that can be fixed with `recommended apply` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: table |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--scope` | | `""` | Only list rules for this scope {repository\|organization} |
 | `--severity` | | `""` | Only list rules at or above this severity {critical\|high\|medium\|low\|info} |

@@ -6,15 +6,12 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// CreateOptions holds the format exporter for create command output.
-type CreateOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewCreateCmd returns the security-advisories create command.
 func NewCreateCmd() *cobra.Command {
@@ -30,7 +27,7 @@ func NewCreateCmd() *cobra.Command {
 	var patchedVersions string
 	var cweIDs string
 	var startPrivateFork bool
-	opts := &CreateOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -94,8 +91,7 @@ Use --start-private-fork to create a temporary private fork.`,
 				return fmt.Errorf("failed to create repository security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(render.RendererOptions{Exporter: opts.Exporter})
-			return renderer.RenderRepositorySecurityAdvisory(advisory)
+			return renderoutput.RenderDetail(render.NewRenderer(renderOptions), advisory, (*render.Renderer).RenderRepositorySecurityAdvisory)
 		},
 	}
 	f := cmd.Flags()
@@ -111,7 +107,7 @@ Use --start-private-fork to create a temporary private fork.`,
 	f.StringVar(&patchedVersions, "patched-versions", "", "The version(s) that fix the vulnerability")
 	f.StringVar(&cweIDs, "cwe-ids", "", "Comma-separated list of CWE identifiers (e.g. CWE-79,CWE-284)")
 	f.BoolVar(&startPrivateFork, "start-private-fork", false, "Create a temporary private fork to collaborate on a fix")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }
 

@@ -101,7 +101,7 @@ func TestRenderMarkdownResults(t *testing.T) {
 	output = normalizeMarkdownTable(t, output)
 	for _, want := range []string{
 		"| Rule | Severity | Scope | Target | Status | Fixable | Title | Detail | Settings URL |",
-		"| GSK900 | high | repository | target\\\\\\|one<br>line | fail | true | Title \\| &lt;b&gt;bold&lt;/b&gt; | detail &lt;script&gt;<br>next\\|part " + strings.Repeat("long detail ", 12) + "end | https://github.com/example-org/example-repo/settings |",
+		`| GSK900 | high | repository | target\\\|one<br>line | fail | true | Title \| \<b>bold\</b> | detail \<script><br>next\|part ` + strings.Repeat("long detail ", 12) + "end | https://github.com/example-org/example-repo/settings |",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("Markdown output missing %q:\n%s", want, output)
@@ -183,7 +183,9 @@ func TestRenderMarkdownEmptyResults(t *testing.T) {
 		},
 		{
 			name: "apply",
-			run:  func() error { return RenderApplyResults(render.RendererOptions{Format: render.FormatMarkdown}, nil, true) },
+			run: func() error {
+				return RenderApplyResults(render.RendererOptions{Format: render.FormatMarkdown}, nil, true)
+			},
 			want: "No fixes would be applied.\n",
 		},
 	}

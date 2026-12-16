@@ -923,7 +923,7 @@ Updates the code scanning default setup configuration for a repository.
 
 ## Code Security
 
-For `configurations get`, `create`, and `update`, `--format markdown` (or
+For `configurations get`, `create`, `update`, `set-default`, and `repo-config`, `--format markdown` (or
 `--format md`) wraps the configuration details in a fenced code block. The
 default is text; `--jq` and `--template` require `--format json`.
 
@@ -1084,7 +1084,7 @@ Sets a code security configuration as a default to be applied to new repositorie
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--default-for-new-repos` | | | Repository types this configuration applies to by default {all\|none\|private_and_internal\|public} (required) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1119,12 +1119,17 @@ Gets the code security configuration that manages a repository's code security s
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
 
 ## Security Advisories
+
+For `create`, `get`, `global get`, `report`, and `update`, `--format markdown`
+(or `--format md`) wraps the advisory details in a fenced code block. Listing
+commands produce Markdown tables. The default is text; `--jq` and `--template`
+require `--format json`.
 
 ### Create temporary private fork
 
@@ -1163,7 +1168,7 @@ Create a new repository security advisory. Requires `--summary`, `--description`
 | `--cvss-vector-string` | | `""` | The CVSS vector string for the advisory |
 | `--description` | | `""` | A detailed description of the advisory (required) |
 | `--ecosystem` | | `""` | The package ecosystem: {actions\|composer\|erlang\|go\|maven\|npm\|nuget\|other\|pip\|pub\|rubygems\|rust} (required) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--package-name` | | `""` | The name of the affected package |
 | `--patched-versions` | | `""` | The version(s) that fix the vulnerability |
@@ -1192,7 +1197,7 @@ Get a global security advisory from the GitHub Advisory Database by its GHSA ide
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
 
@@ -1214,7 +1219,7 @@ Get a repository security advisory by its GHSA identifier. The `--repo` flag is 
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -1277,7 +1282,7 @@ Report a vulnerability in an open source repository to the maintainers privately
 | `--cvss-vector-string` | | `""` | The CVSS vector string for the vulnerability |
 | `--description` | | `""` | A detailed description of the vulnerability, max 10000 characters (required) |
 | `--ecosystem` | | `""` | The package ecosystem: {actions\|composer\|erlang\|go\|maven\|npm\|nuget\|other\|pip\|pub\|rubygems\|rust} (required) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--package-name` | | `""` | The name of the affected package |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -1324,7 +1329,7 @@ Update a repository security advisory by its GHSA identifier. Use `--state` to c
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--severity` | | `""` | The severity: {critical\|high\|medium\|low} |
@@ -1532,7 +1537,9 @@ Scan GitHub blob URLs with built-in and configured patterns. For alert URLs, rep
 GitHub-provided validity and locally scan commit locations. Provide one or more
 `--url` values or one `.json` array / `.jsonl` input file; exactly one input
 source is required. JSON records use the field named by `--url-column` (default:
-`url`). Results default to a table; `json` and `jsonl` are also supported.
+`url`). Results default to a plain-text table. Use `--format markdown` (`md` is
+an alias) for a Markdown table, or `--format json` or `--format jsonl` for
+machine-readable output. The selected format also applies to `--output`.
 
 Commit page URLs (`/commit/<sha>`) are not accepted and are reported as
 `invalid_input`; specify each file as a blob URL such as
@@ -1730,7 +1737,7 @@ gh secure-kit secret-scanning verify \
 | `--fingerprint-key-env` | | `""` | HMAC key environment variable name |
 | `--fingerprint-key-file` | | `""` | HMAC key file path; max 4 KiB |
 | `--fingerprint-normalize` | | `"v1"` | Normalize values; `none` uses legacy |
-| `--format` | | `"table"` | Output: `table`, `json`, or `jsonl` |
+| `--format` | | `"table"` | Output: `table`, `json`, `jsonl`, `markdown`, or `md` |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
 | `--input` | | `""` | JSON array or JSONL; exclusive with `--url` |
 | `--max-concurrency` | | `4` | Limit concurrent records and checks |
@@ -1860,6 +1867,7 @@ indicate a GitHub outage. Errors while resolving explicit `--run` or `--job`
 targets or listing workflows also stop the scan. Findings already collected
 are output even if a later error stops the scan. Findings are grouped by
 workflow, run, attempt, and job; `--format json` includes this metadata.
+Use `--format markdown` (or `--format md`) to wrap findings in a fenced code block.
 `--jq` and `--template` require `--format json`. Coverage and warnings are
 written to stderr; filtered counts refer to listed jobs. A finding or any
 error causes a nonzero exit; otherwise the exit status is 0, even when logs were
@@ -1991,7 +1999,7 @@ jobs:
 | ---- | ----- | ------- | ----------- |
 | `--allow-in-progress` | | `false` | Allow unfinished explicit runs |
 | `--config` | | Auto-discover | Local scanner configuration path |
-| `--format` | | Text | Output format: `json` |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--job` | | All jobs | Job ID or exact name; repeatable |
 | `--jq` | `-q` | None | Filter JSON with a jq expression |
 | `--location-url` | | `false` | Add verified step-line links on findings |
@@ -2092,8 +2100,9 @@ Paths are relative to the scanned directory or repository root. A total count fo
 Home directory prefixes are shortened to `~`. Embedded carriage returns, newlines,
 and tabs are escaped so each finding stays on one logical line; long paths or
 values can still wrap in narrow terminals. Token types remain available in JSON
-but are omitted from text. `--format json`, `--jq`, and `--template` are unchanged.
-No text is printed when there are no findings. Git hooks use this same format.
+but are omitted from text. `--format markdown` (or `--format md`) wraps the
+grouped text in a fenced code block. `--jq` and `--template` require `--format json`.
+No text or Markdown is printed when there are no findings. Git hooks use plain text.
 
 ```sh
 # Scan commits reachable from HEAD but not pushed to any remote (default)
@@ -2133,7 +2142,7 @@ and patterns.
 | `--config` | | `""` | Path to a local secret scanning config file (default: auto-discover `.gh-secure-kit-secret-scanning.yml`) |
 | `--decode-depth` | | `4` | Nested decode limit; `0` disables |
 | `--exclude` | | `[]` | Exclude statuses {active\|inactive\|unknown\|unsupported} from output and exit status; comma-separated or repeated; requires `--verify` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--max-commits` | | `1000` | Maximum number of commits to scan for `--unpushed` and `--rev-range` |
@@ -2301,8 +2310,9 @@ For example, with verification enabled:
 
 Paths use `~` for the home directory, and carriage returns, newlines, and tabs
 inside names or values are escaped. Long paths or values may still wrap.
-The final count distinguishes sessions from sessionless files. JSON, `--jq`, and
-`--template` retain their existing fields and order. Empty results print no text.
+The final count distinguishes sessions from sessionless files. `--format markdown`
+(or `--format md`) wraps the grouped text in a fenced code block. `--jq` and
+`--template` require `--format json`. Empty results print no text or Markdown.
 
 For valid JSON and JSON Lines, values of `encryptedContent`, `encrypted_content`,
 and `encrypted` fields (including VS Code's `thinking.encrypted`) are excluded to
@@ -2354,7 +2364,7 @@ gh secure-kit secret-scanning local copilot --path "$HOME/Library/Application Su
 | `--config` | | `""` | Path to a local secret scanning config file (default: auto-discover `.gh-secure-kit-secret-scanning.yml` in the current directory) |
 | `--decode-depth` | | `4` | Nested decode limit; `0` disables |
 | `--exclude` | | `[]` | Exclude statuses {active\|inactive\|unknown\|unsupported} from output and exit status; comma-separated or repeated; requires `--verify` |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--no-generic` | | `false` | Disable `generic_api_key` |

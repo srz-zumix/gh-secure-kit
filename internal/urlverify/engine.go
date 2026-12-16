@@ -83,8 +83,8 @@ func ValidateOptions(opts VerifyOptions, urls []string, inputFile, outputFile st
 	if len(urls) == 0 && inputFile == "" {
 		return fmt.Errorf("either --url or --input is required")
 	}
-	if opts.OutputFormat != "table" && opts.OutputFormat != "json" && opts.OutputFormat != "jsonl" {
-		return fmt.Errorf("format must be table, json, or jsonl")
+	if !isOutputFormat(opts.OutputFormat) {
+		return fmt.Errorf("format must be one of %s", OutputFormatHelp)
 	}
 	if opts.ContextLines < 0 {
 		return fmt.Errorf("--context must be zero or greater")

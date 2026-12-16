@@ -44,7 +44,8 @@ Paths are relative to the scanned directory or repository root. A total count fo
 Home directory prefixes are shortened to `~`. Embedded carriage returns, newlines,
 and tabs are escaped so each finding stays on one logical line; long paths or
 values can still wrap in narrow terminals. Token types remain available in JSON
-but are omitted from text. `--format json`, `--jq`, and `--template` are unchanged.
+but are omitted from text. `--format markdown` (or `--format md`) wraps the
+grouped text in a fenced code block. `--jq` and `--template` require `--format json`.
 No text is printed when there are no findings. Git hooks use this same format.
 
 ```sh
@@ -227,8 +228,9 @@ For example, with verification enabled:
 
 Paths use `~` for the home directory, and carriage returns, newlines, and tabs
 inside names or values are escaped. Long paths or values may still wrap.
-The final count distinguishes sessions from sessionless files. JSON, `--jq`, and
-`--template` retain their existing fields and order. Empty results print no text.
+The final count distinguishes sessions from sessionless files. `--format markdown`
+(or `--format md`) wraps the grouped text in a fenced code block. `--jq` and
+`--template` require `--format json`. Empty results print no text or Markdown.
 
 For valid JSON and JSON Lines, values of `encryptedContent`, `encrypted_content`,
 and `encrypted` fields (including VS Code's `thinking.encrypted`) are excluded to
