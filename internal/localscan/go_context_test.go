@@ -1,6 +1,47 @@
 package localscan
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestGoContextForSelectedLines(t *testing.T) {
+	scanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const synthetic = "z5M2b7K4q9S3x6T8"
+	const field, key = "Secret", "password"
+	content := strings.Join([]string{
+		"package fixture",
+		"// Caf\u00e9",
+		"func example() {",
+		"    output.Match, output." + field + " = mask(input), mask(input)",
+		"    _ = job{",
+		"        " + strings.ToLower(field) + ": input.RawSecret,",
+		"    }",
+		"    _ = fmt.Sprintf(",
+		"        `" + key + ": %s`, input,",
+		"    )",
+		"    // " + key + ": " + synthetic,
+		"    _ = `" + key + ": " + synthetic + "`",
+		"}",
+	}, "\r\n")
+	findings, _ := scanner.ScanContent(Fragment{FilePath: "fixture.go", Content: content}, []LineRange{
+		{Start: 4, End: 4}, {Start: 6, End: 6}, {Start: 9, End: 9}, {Start: 12, End: 12},
+	})
+	var lines []int
+	for _, finding := range findings {
+		if finding.PatternID != GenericAPIKey || finding.StartColumn != 20 {
+			t.Errorf("unexpected finding type or position: %s at %d:%d", finding.PatternID, finding.StartLine, finding.StartColumn)
+		}
+		lines = append(lines, finding.StartLine)
+	}
+	if !slices.Equal(lines, []int{12}) {
+		t.Errorf("findings on lines %v, want [12]", lines)
+	}
+}
 
 func TestGoContextExcludesOnlyCodeExpressionsAndFormatVerbs(t *testing.T) {
 	scanner, err := NewScanner(nil, true)

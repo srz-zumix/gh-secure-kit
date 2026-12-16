@@ -72,7 +72,7 @@ func (s *contentScan) yaml(frag Fragment, text string) string {
 		if !s.yamlDocument(child) {
 			frag.issues.malformedYAML = true
 			status = StructuredMalformed
-			s.rawSelectedFragments(child, func(part Fragment) {
+			s.rawSelectedFragments(child, func(part Fragment, _ int) {
 				findings := s.scanner.ScanFragment(part)
 				for i := range findings {
 					f := &findings[i]
