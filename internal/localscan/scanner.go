@@ -200,14 +200,14 @@ func (s *Scanner) splitPatterns() (*Scanner, *Scanner) {
 }
 
 func (s *Scanner) ScanFragment(frag Fragment) []Finding {
-	return s.scanFragmentContent(frag, frag.Content, nil)
+	return s.scanFragmentContent(frag, frag.Content, nil, nil)
 }
 
 func (s *Scanner) scanFragmentBytes(frag Fragment, content []byte) []Finding {
-	return s.scanFragmentContent(frag, "", content)
+	return s.scanFragmentContent(frag, "", content, nil)
 }
 
-func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteContent []byte) []Finding {
+func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteContent []byte, excludesGoExpression func(int, int) bool) []Finding {
 	byteMode := byteContent != nil
 	name := s.redactMetadata(frag.SessionName)
 	workspace := s.redactMetadata(frag.Workspace)
@@ -400,7 +400,10 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 		if byteMode && stringContent == "" && containsAnyKeywordBytes(byteContent, genericKeywords) {
 			stringContent = string(byteContent)
 		}
-		goContext := newGoSourceContext(frag.FilePath, stringContent)
+		if excludesGoExpression == nil {
+			goContext := newGoSourceContext(frag.FilePath, stringContent)
+			excludesGoExpression = goContext.excludes
+		}
 		spans := querySpans
 		if frag.credentialKey != "" {
 			value := strings.TrimSpace(stringContent)
@@ -415,7 +418,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
 				continue
 			}
-			if !span.query && goContext.excludes(span.start, span.end) {
+			if !span.query && excludesGoExpression(span.start, span.end) {
 				continue
 			}
 			value := stringContent[span.start:span.end]
