@@ -5,22 +5,19 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// UpdateOptions holds the format exporter for update command output.
-type UpdateOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewUpdateCmd returns the security-advisories update command.
 func NewUpdateCmd() *cobra.Command {
 	var repo string
 	var state string
 	var severity string
-	opts := &UpdateOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "update <ghsa-id>",
@@ -61,14 +58,13 @@ Use --severity to change the advisory severity (critical, high, medium, low).`,
 				return fmt.Errorf("failed to update repository security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
-			return renderer.RenderRepositorySecurityAdvisory(advisory)
+			return renderoutput.RenderDetail(render.NewRenderer(renderOptions), advisory, (*render.Renderer).RenderRepositorySecurityAdvisory)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
 	cmdutil.StringEnumFlag(cmd, &state, "state", "", "", gh.RepositorySecurityAdvisoryUpdateStates, "The new state of the advisory")
 	cmdutil.StringEnumFlag(cmd, &severity, "severity", "", "", gh.RepositorySecurityAdvisorySeverities, "The severity of the advisory")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

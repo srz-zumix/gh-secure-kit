@@ -5,15 +5,11 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// ListOptions holds the format exporter for list command output.
-type ListOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewListCmd returns the code-scanning alerts list command
 func NewListCmd() *cobra.Command {
@@ -26,7 +22,7 @@ func NewListCmd() *cobra.Command {
 	var ref string
 	var sort string
 	var direction string
-	opts := &ListOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -66,7 +62,7 @@ Use --owner to list alerts across all repositories in an organization.
 			if owner != "" {
 				headers = []string{"Repository", "Number", "State", "Severity", "Rule", "Tool", "Description"}
 			}
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeScanningAlerts(alerts, headers)
 		},
 	}
@@ -80,7 +76,7 @@ Use --owner to list alerts across all repositories in an organization.
 	f.StringVar(&ref, "ref", "", "Filter by Git ref (branch, tag, or pull request)")
 	cmdutil.StringEnumFlag(cmd, &sort, "sort", "", "", gh.CodeScanningAlertSortOptions, "Sort by field")
 	cmdutil.StringEnumFlag(cmd, &direction, "direction", "", "", []string{"asc", "desc"}, "Sort direction")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

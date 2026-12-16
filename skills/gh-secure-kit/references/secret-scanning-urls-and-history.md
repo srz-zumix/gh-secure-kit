@@ -33,7 +33,9 @@ Scan GitHub blob URLs with built-in and configured patterns. For alert URLs, rep
 GitHub-provided validity and locally scan commit locations. Provide one or more
 `--url` values or one `.json` array / `.jsonl` input file; exactly one input
 source is required. JSON records use the field named by `--url-column` (default:
-`url`). Results default to a table; `json` and `jsonl` are also supported.
+`url`). Results default to a plain-text table. Use `--format markdown` (`md` is
+an alias) for a Markdown table, or `--format json` or `--format jsonl` for
+machine-readable output. The selected format also applies to `--output`.
 
 Commit page URLs (`/commit/<sha>`) are not accepted and are reported as
 `invalid_input`; specify each file as a blob URL such as
@@ -230,7 +232,7 @@ gh secure-kit secret-scanning verify \
 | `--fingerprint-key-env` | | `""` | HMAC key environment variable name |
 | `--fingerprint-key-file` | | `""` | HMAC key file path; max 4 KiB |
 | `--fingerprint-normalize` | | `"v1"` | Normalize values; `none` uses legacy |
-| `--format` | | `"table"` | Output: `table`, `json`, or `jsonl` |
+| `--format` | | `"table"` | Output: `table`, `json`, `jsonl`, `markdown`, or `md` |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
 | `--input` | | `""` | JSON array or JSONL; exclusive with `--url` |
 | `--max-concurrency` | | `4` | Limit concurrent records and checks |

@@ -9,15 +9,12 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// CheckOptions holds the format exporter for the check command output.
-type CheckOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewCheckCmd returns the secret-scanning local check command
 func NewCheckCmd() *cobra.Command {
@@ -42,7 +39,7 @@ func NewCheckCmd() *cobra.Command {
 		maxCommits    int
 		scanOptions   localscan.ScanOptions
 	)
-	opts := &CheckOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "check",
@@ -167,8 +164,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 			findings = localscan.ExcludeFindings(findings, exclude)
 
-			renderer := render.NewRenderer(opts.Exporter)
-			if err := localscan.RenderLocalFindings(renderer, findings); err != nil {
+			if err := renderoutput.RenderDetail(render.NewRenderer(renderOptions), findings, localscan.RenderLocalFindings); err != nil {
 				return fmt.Errorf("failed to render findings: %w", err)
 			}
 
@@ -204,7 +200,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 	cmdutil.StringSliceEnumFlag(cmd, &exclude, "exclude", "", nil, localscan.ValidityStatuses, "Exclude findings with these statuses from output and exit status (comma-separated or repeated; requires --verify)")
 	f.IntVar(&maxCommits, "max-commits", 1000, "Maximum number of commits to scan for --unpushed and --rev-range")
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 
 	return cmd
 }

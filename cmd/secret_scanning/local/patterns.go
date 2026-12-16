@@ -3,16 +3,11 @@ package local
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// PatternsOptions holds the format exporter for the patterns command output.
-type PatternsOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewPatternsCmd returns the secret-scanning local patterns command
 func NewPatternsCmd() *cobra.Command {
@@ -22,7 +17,7 @@ func NewPatternsCmd() *cobra.Command {
 		owner         string
 		repo          string
 	)
-	opts := &PatternsOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "patterns",
@@ -41,7 +36,7 @@ func NewPatternsCmd() *cobra.Command {
 				}
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderPatterns(renderer, scanner.Patterns)
 		},
 	}
@@ -52,7 +47,7 @@ func NewPatternsCmd() *cobra.Command {
 	f.StringVarP(&owner, "owner", "o", "", "The organization name, used with --pattern-config")
 	f.StringVarP(&repo, "repo", "R", "", "The [HOST/]OWNER/REPO repository, used with --pattern-config")
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 
 	return cmd
 }

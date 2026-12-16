@@ -5,6 +5,7 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
@@ -17,18 +18,13 @@ var CodeScanningDefaultSetupStates = []string{
 	"not-configured",
 }
 
-// UpdateOptions holds the format exporter for update command output.
-type UpdateOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewUpdateCmd returns the code-scanning default-setup update command.
 func NewUpdateCmd() *cobra.Command {
 	var repo string
 	var state string
 	var querySuite string
 	var languages []string
-	opts := &UpdateOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -54,7 +50,7 @@ func NewUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update code scanning default setup configuration: %w", err)
 			}
 			logger.Info("Updated code scanning default setup configuration", "repo", repository.Owner+"/"+repository.Name)
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderUpdateCodeScanningDefaultSetupConfigurationResponse(result)
 		},
 	}
@@ -63,7 +59,7 @@ func NewUpdateCmd() *cobra.Command {
 	cmdutil.StringEnumFlag(cmd, &state, "state", "", "", CodeScanningDefaultSetupStates, "The desired state of code scanning default setup (required)")
 	cmdutil.StringEnumFlag(cmd, &querySuite, "query-suite", "", "", gh.CodeScanningQuerySuites, "CodeQL query suite to be used")
 	f.StringSliceVar(&languages, "languages", nil, "CodeQL languages to be analyzed (comma-separated, defaults to auto-detected languages)")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	_ = cmd.MarkFlagRequired("state")
 	return cmd
 }

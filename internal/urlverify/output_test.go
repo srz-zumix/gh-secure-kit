@@ -2,11 +2,46 @@ package urlverify
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
 )
+
+func TestRenderMarkdownResultsToFile(t *testing.T) {
+	result := Result{
+		InputIndex: 1, LocationIndex: 2, Path: "example|file", ContentFormat: "text",
+		Fingerprint: "0123456789abcdef", Detail: "<b>line</b>\nsecond",
+		Verification: []localscan.TokenVerification{{Endpoint: "https://example.test", Validity: localscan.ValidityUnknown}},
+	}
+	for _, format := range []string{"markdown", "md"} {
+		t.Run(format, func(t *testing.T) {
+			if err := ValidateOptions(VerifyOptions{OutputFormat: format, MaxConcurrency: 1, FingerprintMethod: FingerprintNone}, []string{"https://example.test"}, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "results.md")
+			if err := WriteResultsFileWithFingerprint(path, "", "", false, format, []Result{result}, FingerprintHMACSHA256, "example-key"); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(data)
+			for _, want := range []string{"| INPUT", "LOCATION", "CONTENT FORMAT", "AUTHENTICATION", "FINGERPRINT",
+				`example\|file`, `\<b>line\</b><br>second`, "0123456789ab", "https://example.test", `Fingerprint key ID: example\-key`} {
+				if !strings.Contains(output, want) {
+					t.Errorf("missing %q in %s", want, output)
+				}
+			}
+			if strings.Contains(output, result.Fingerprint) {
+				t.Errorf("full fingerprint included in %s", output)
+			}
+		})
+	}
+}
 
 func TestRenderResultsDoesNotExposeRecognizedSecrets(t *testing.T) {
 	token := testGitHubToken()

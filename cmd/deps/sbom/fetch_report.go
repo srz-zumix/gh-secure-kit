@@ -3,21 +3,17 @@ package sbom
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-type FetchReportOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewFetchReportCmd returns the deps sbom fetch-report command
 func NewFetchReportCmd() *cobra.Command {
 	var repo string
-	opts := &FetchReportOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "fetch-report <sbom-uuid>",
@@ -46,12 +42,12 @@ func NewFetchReportCmd() *cobra.Command {
 				return fmt.Errorf("failed to fetch SBOM report: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderSBOMReport(result)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

@@ -4,17 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// UploadOptions holds the format exporter for upload command output.
-type UploadOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewUploadCmd returns the code-scanning sarif upload command
 func NewUploadCmd() *cobra.Command {
@@ -25,7 +20,7 @@ func NewUploadCmd() *cobra.Command {
 	var checkoutURI string
 	var startedAt string
 	var toolName string
-	opts := &UploadOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "upload",
@@ -65,7 +60,7 @@ func NewUploadCmd() *cobra.Command {
 				return fmt.Errorf("failed to upload SARIF data: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderSARIFID(sarifID)
 		},
 	}
@@ -80,6 +75,6 @@ func NewUploadCmd() *cobra.Command {
 	f.StringVar(&checkoutURI, "checkout-uri", "", "The base directory used in the analysis")
 	f.StringVar(&startedAt, "started-at", "", "The time the analysis started (ISO 8601 format)")
 	f.StringVar(&toolName, "tool-name", "", "The name of the tool used to generate the analysis")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

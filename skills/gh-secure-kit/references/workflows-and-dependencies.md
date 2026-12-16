@@ -105,7 +105,7 @@ gh secure-kit actions workflow --ref v1.2.3
 | ------ | ------- | --------- | ------------- |
 | `--field` | | | Comma-separated list of fields. Available: Name, Version, Owner, Repo, Path, Raw, Using, Node_Version, Job |
 | `--filter-using` | | | Filter by `runs.using` type (e.g. `node16`, `composite`, `docker`); prefix match; repeatable; auto-enables `--recursive` |
-| `--format` | | | Output format: {json\|dot\|drawio\|mermaid\|markdown\|tree} |
+| `--format` | | | Output format: {json\|dot\|drawio\|mermaid\|markdown\|md\|tree} |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--min-node-version` | | `0` | Filter to show only actions using a Node version older than specified (e.g. `24` → node20, node16); auto-enables `--recursive` |
 | `--name-only` | | `false` | Output only action names |
@@ -189,7 +189,7 @@ gh secure-kit deps list --format json
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--exclude` | `-e` | | Exclude packages by ecosystem (repeatable) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--include` | `-i` | | Filter by ecosystem (repeatable) |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
@@ -219,7 +219,7 @@ gh secure-kit deps actions graph --recursive
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | `"mermaid"` | Output format: {json\|dot\|drawio\|mermaid\|markdown} |
+| `--format` | | `"mermaid"` | Output format: {json\|dot\|drawio\|mermaid\|markdown\|md} |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--output` | `-o` | | Output file path (default: stdout) |
 | `--recursive` | `-r` | `false` | Recursively traverse referenced action repositories |
@@ -249,7 +249,7 @@ gh secure-kit deps actions list --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
 | `--recursive` | `-r` | `false` | Recursively traverse referenced action repositories |
@@ -277,7 +277,7 @@ gh secure-kit deps sbom generate-report --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -300,7 +300,7 @@ gh secure-kit deps sbom fetch-report 00000000-0000-0000-0000-000000000000
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -325,7 +325,7 @@ gh secure-kit deps submodule list --recursive
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only submodule names |
 | `--recursive` | `-r` | `false` | Recursively list nested submodules |
@@ -356,7 +356,7 @@ gh secure-kit deps unity list --ref main
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--field` | | `"Name,Version,SHA,Path,URL"` | Comma-separated list of fields to display in table output |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--name-only` | | `false` | Output only package names |
 | `--path` | | `"Packages/manifest.json"` | Path to manifest.json within the repository |

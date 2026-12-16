@@ -6,21 +6,17 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// RepositoriesOptions holds the format exporter for repositories command output.
-type RepositoriesOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewRepositoriesCmd returns the code-security configurations repositories command
 func NewRepositoriesCmd() *cobra.Command {
 	var owner string
 	var status string
-	opts := &RepositoriesOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "repositories <configuration-id>",
@@ -48,13 +44,13 @@ func NewRepositoriesCmd() *cobra.Command {
 				return fmt.Errorf("failed to list repositories for code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderCodeSecurityConfigurationRepositories(attachments)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&owner, "owner", "o", "", "The organization name")
 	cmdutil.StringEnumFlag(cmd, &status, "status", "", "", gh.CodeSecurityRepositoryStatuses, "Filter by attachment status")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

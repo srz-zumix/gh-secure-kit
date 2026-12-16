@@ -7,9 +7,11 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	catalog "github.com/srz-zumix/gh-secure-kit/recommended"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh/guardrails"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
+	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
 // NewApplyCmd returns the recommended apply command
@@ -21,7 +23,7 @@ func NewApplyCmd() *cobra.Command {
 	var ignoreIDs []string
 	var configFile string
 	var dryRun bool
-	var exporter cmdutil.Exporter
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "apply",
@@ -90,7 +92,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 				}
 			}
 
-			if err := catalog.RenderApplyResults(exporter, results, dryRun); err != nil {
+			if err := catalog.RenderApplyResults(renderOptions, results, dryRun); err != nil {
 				return fmt.Errorf("failed to render results: %w", err)
 			}
 			return nil
@@ -104,7 +106,7 @@ if present. Configured ignore IDs are combined with explicit --ignore flags.`,
 	f.StringArrayVar(&ignoreIDs, "ignore", nil, "Skip the given rule ID (can be specified multiple times)")
 	f.StringVar(&configFile, "config", "", "Path to a recommended configuration file (default: auto-discover .gh-secure-kit-recommended.yml in the current directory)")
 	f.BoolVarP(&dryRun, "dryrun", "n", false, "Report the fixes that would be applied, without changing anything")
-	cmdutil.AddFormatFlags(cmd, &exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	cmd.MarkFlagsMutuallyExclusive("owner", "repo")
 	return cmd
 }

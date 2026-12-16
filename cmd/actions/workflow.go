@@ -11,10 +11,6 @@ import (
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-type WorkflowOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewWorkflowCmd returns the actions workflow command
 func NewWorkflowCmd() *cobra.Command {
 	var repo string
@@ -22,11 +18,10 @@ func NewWorkflowCmd() *cobra.Command {
 	var nameOnly bool
 	var nameWithRef bool
 	var recursive bool
-	var format string
 	var fields []string
 	var minNodeVersion int
 	var filterUsing []string
-	opts := &WorkflowOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "workflow [<workflow-id> | <workflow-name> | <filename>]",
@@ -96,7 +91,7 @@ Use --filter-using to filter by runs.using type (e.g. node16, composite, docker;
 				deps = gh.FilterWorkflowDependenciesByUsing(deps, filterUsing)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			if nameOnly || nameWithRef {
 				refs := gh.FlattenWorkflowDependencies(deps)
 				if nameWithRef {
@@ -105,6 +100,10 @@ Use --filter-using to filter by runs.using type (e.g. node16, composite, docker;
 					return renderer.RenderNames(refs)
 				}
 			} else {
+				format := renderOptions.Format
+				if format == render.FormatMarkdownShort {
+					format = render.FormatMarkdown
+				}
 				return renderer.RenderWorkflowDependenciesWithFormat(format, deps, fields)
 			}
 		},
@@ -120,6 +119,8 @@ Use --filter-using to filter by runs.using type (e.g. node16, composite, docker;
 	cmdutil.StringSliceEnumFlag(cmd, &fields, "field", "", nil, render.WorkflowDependencyFields, "Comma-separated list of fields to display in table output")
 
 	// Supported formats are the same as 'list' command, but with additional graph formats that visualize workflow and action relationships
-	_ = cmdflags.AddFormatFlags(cmd, &opts.Exporter, &format, "", []string{"dot", "drawio", "mermaid", "markdown", "tree"})
+	cmdflags.AddFormatFlags(cmd, &renderOptions, "", []string{
+		"dot", "drawio", "mermaid", render.FormatMarkdown, render.FormatMarkdownShort, "tree",
+	})
 	return cmd
 }

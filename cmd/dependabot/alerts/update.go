@@ -6,15 +6,11 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// UpdateOptions holds the format exporter for update command output.
-type UpdateOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewUpdateCmd returns the dependabot alerts update command
 func NewUpdateCmd() *cobra.Command {
@@ -22,7 +18,7 @@ func NewUpdateCmd() *cobra.Command {
 	var state string
 	var dismissedReason string
 	var dismissedComment string
-	opts := &UpdateOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "update <alert-number>",
@@ -57,7 +53,7 @@ func NewUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update Dependabot alert: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderDependabotAlert(alert)
 		},
 	}
@@ -67,6 +63,6 @@ func NewUpdateCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("state")
 	cmdutil.StringEnumFlag(cmd, &dismissedReason, "dismissed-reason", "", "", gh.DependabotAlertDismissedReasons, "Reason for dismissing; required when state is dismissed")
 	f.StringVar(&dismissedComment, "dismissed-comment", "", "Optional comment associated with dismissing the alert")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

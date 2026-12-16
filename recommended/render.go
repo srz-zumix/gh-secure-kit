@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
@@ -65,9 +64,9 @@ func newResultJSON(res Result) resultJSON {
 }
 
 // RenderResults renders the results of evaluating rules against a target as a
-// table, or as structured data when an exporter is configured.
-func RenderResults(exporter cmdutil.Exporter, results []Result) error {
-	r := render.NewRenderer(exporter)
+// table or Markdown table, or as structured data when an exporter is configured.
+func RenderResults(options render.RendererOptions, results []Result) error {
+	r := render.NewRenderer(options)
 	if r.HasExporter() {
 		data := make([]resultJSON, 0, len(results))
 		for _, res := range results {
@@ -82,6 +81,10 @@ func RenderResults(exporter cmdutil.Exporter, results []Result) error {
 	headers := []string{"Rule", "Severity", "Scope", "Target", "Status", "Fixable", "Title", "Detail", "Settings URL"}
 	table := r.NewTableWriter(headers)
 	for _, res := range results {
+		detail := res.Detail
+		if !r.Markdown {
+			detail = wrapText(detail, detailWrapWidth)
+		}
 		table.Append([]string{
 			res.Rule.ID,
 			string(res.Rule.Severity),
@@ -90,7 +93,7 @@ func RenderResults(exporter cmdutil.Exporter, results []Result) error {
 			string(res.Status),
 			fmt.Sprintf("%t", res.Rule.Fixable),
 			res.Rule.Title,
-			wrapText(res.Detail, detailWrapWidth),
+			detail,
 			res.SettingsURL,
 		})
 	}
@@ -121,10 +124,10 @@ func newRuleJSON(rule Rule) ruleJSON {
 	}
 }
 
-// RenderRules renders the rule catalog as a table, or as structured data when
-// an exporter is configured.
-func RenderRules(exporter cmdutil.Exporter, rules []Rule) error {
-	r := render.NewRenderer(exporter)
+// RenderRules renders the rule catalog as a table or Markdown table, or as
+// structured data when an exporter is configured.
+func RenderRules(options render.RendererOptions, rules []Rule) error {
+	r := render.NewRenderer(options)
 	if r.HasExporter() {
 		data := make([]ruleJSON, 0, len(rules))
 		for _, rule := range rules {
@@ -163,8 +166,8 @@ type applyResultJSON struct {
 // RenderApplyResults renders the results of applying fixes as a table, or as
 // structured data when an exporter is configured. Only the rules a fix was (or
 // would be) applied to are reported, along with any fix that failed.
-func RenderApplyResults(exporter cmdutil.Exporter, results []ApplyResult, dryRun bool) error {
-	r := render.NewRenderer(exporter)
+func RenderApplyResults(options render.RendererOptions, results []ApplyResult, dryRun bool) error {
+	r := render.NewRenderer(options)
 	filtered := make([]ApplyResult, 0, len(results))
 	for _, res := range results {
 		if res.Applied || res.Error != nil {
@@ -206,6 +209,10 @@ func RenderApplyResults(exporter cmdutil.Exporter, results []ApplyResult, dryRun
 				applied = "false"
 			}
 		}
+		detail := res.Detail
+		if !r.Markdown {
+			detail = wrapText(detail, detailWrapWidth)
+		}
 		table.Append([]string{
 			res.Rule.ID,
 			string(res.Rule.Severity),
@@ -213,7 +220,7 @@ func RenderApplyResults(exporter cmdutil.Exporter, results []ApplyResult, dryRun
 			string(res.Status),
 			applied,
 			res.Rule.Title,
-			wrapText(res.Detail, detailWrapWidth),
+			detail,
 			res.SettingsURL,
 		})
 	}

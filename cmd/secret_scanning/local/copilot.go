@@ -7,16 +7,13 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/copilotext"
 	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// CopilotOptions holds the format exporter for the copilot command output.
-type CopilotOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewCopilotCmd returns the secret-scanning local copilot command
 func NewCopilotCmd() *cobra.Command {
@@ -32,7 +29,7 @@ func NewCopilotCmd() *cobra.Command {
 		exclude     []string
 		scanOptions localscan.ScanOptions
 	)
-	opts := &CopilotOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "copilot",
@@ -92,8 +89,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 			findings = localscan.ExcludeFindings(findings, exclude)
 
-			renderer := render.NewRenderer(opts.Exporter)
-			if err := localscan.RenderCopilotFindings(renderer, findings); err != nil {
+			if err := renderoutput.RenderDetail(render.NewRenderer(renderOptions), findings, localscan.RenderCopilotFindings); err != nil {
 				return fmt.Errorf("failed to render findings: %w", err)
 			}
 
@@ -117,7 +113,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 	f.StringArrayVar(&verifyHosts, "verify-host", nil, "GitHub hostname to authenticate against, optionally with a port; repeatable, checks only selected hosts (default: github.com; requires --verify)")
 	cmdutil.StringSliceEnumFlag(cmd, &exclude, "exclude", "", nil, localscan.ValidityStatuses, "Exclude findings with these statuses from output and exit status (comma-separated or repeated; requires --verify)")
 	cmd.MarkFlagsMutuallyExclusive("source", "path")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 
 	return cmd
 }

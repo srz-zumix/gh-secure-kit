@@ -5,15 +5,12 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/gh-secure-kit/internal/renderoutput"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// ReportOptions holds the format exporter for report command output.
-type ReportOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewReportCmd returns the security-advisories report command.
 func NewReportCmd() *cobra.Command {
@@ -26,7 +23,7 @@ func NewReportCmd() *cobra.Command {
 	var cvssVector string
 	var cweIDs string
 	var startPrivateFork bool
-	opts := &ReportOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "report",
@@ -83,8 +80,7 @@ Use --start-private-fork to request creation of a temporary private fork.`,
 				return fmt.Errorf("failed to report repository security advisory: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
-			return renderer.RenderRepositorySecurityAdvisory(advisory)
+			return renderoutput.RenderDetail(render.NewRenderer(renderOptions), advisory, (*render.Renderer).RenderRepositorySecurityAdvisory)
 		},
 	}
 	f := cmd.Flags()
@@ -97,6 +93,6 @@ Use --start-private-fork to request creation of a temporary private fork.`,
 	f.StringVar(&cvssVector, "cvss-vector-string", "", "The CVSS vector string for the vulnerability")
 	f.StringVar(&cweIDs, "cwe-ids", "", "Comma-separated list of CWE identifiers (e.g. CWE-79,CWE-284)")
 	f.BoolVar(&startPrivateFork, "start-private-fork", false, "Request creation of a temporary private fork")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

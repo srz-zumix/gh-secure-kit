@@ -85,6 +85,11 @@ gh secure-kit code-quality setup update --runner-type labeled --runner-label my-
 | `--runner-label` | Runner label (required when `--runner-type` is `labeled`) |
 ## Code Security
 
+Use `--format markdown` (or `--format md`) for Markdown tables with `list`,
+`defaults`, and `repositories`, and fenced details with `get`, `create`,
+`update`, `set-default`, and `repo-config`. The default is text; `--jq` and
+`--template` require `--format json`.
+
 ### List code security configurations (gh secure-kit code-security configurations list)
 
 ```sh
@@ -108,7 +113,7 @@ gh secure-kit code-security configurations list --owner my-org --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--target-type` | | `""` | Filter by target type {all\|global} |
@@ -130,7 +135,7 @@ gh secure-kit code-security configurations get 1325 --owner my-org
 
 | Flag | Shorthand | Default | Description |
 | ---- | --------- | ------- | ----------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -384,7 +389,7 @@ gh secure-kit repo automated-security-fixes status --repo owner/repo --format js
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | | The organization name (optional) |
 | `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
@@ -409,7 +414,7 @@ gh secure-kit repo private-vulnerability-reporting status --repo owner/repo --fo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | | The organization name (optional) |
 | `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
@@ -434,7 +439,7 @@ gh secure-kit repo vulnerability-alerts status --repo owner/repo --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | | The organization name (optional) |
 | `--repo` | `-R` | | The repository in the format 'owner/repo' (optional) |
@@ -511,7 +516,7 @@ gh secure-kit audit-log credentials --owner my-org --category secret --since 7d
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--category` | `-c` | all | Categories to detect: {ssh\|pat\|sso-credential\|oauth-app\|github-app\|secret} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | | The organization name (optional) |
 | `--since` | | | Only include entries at or after this time (RFC3339, YYYY-MM-DD, or period like 7d) |

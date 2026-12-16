@@ -3,22 +3,17 @@ package configurations
 import (
 	"fmt"
 
-	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
-// RepoConfigOptions holds the format exporter for repo-config command output.
-type RepoConfigOptions struct {
-	Exporter cmdutil.Exporter
-}
-
 // NewRepoConfigCmd returns the code-security configurations repo-config command
 func NewRepoConfigCmd() *cobra.Command {
 	var repo string
-	opts := &RepoConfigOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "repo-config",
@@ -42,12 +37,12 @@ func NewRepoConfigCmd() *cobra.Command {
 				return fmt.Errorf("failed to get repository code security configuration: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			return renderer.RenderRepositoryCodeSecurityConfiguration(c)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVarP(&repo, "repo", "R", "", "The repository in the format 'owner/repo'")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }

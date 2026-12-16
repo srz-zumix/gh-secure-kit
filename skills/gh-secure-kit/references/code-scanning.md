@@ -67,7 +67,7 @@ gh secure-kit code-scanning alerts list --repo owner/repo
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
 | `--direction` | | `""` | Sort direction {asc\|desc} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (lists alerts for all repositories in the org) |
 | `--ref` | | `""` | Filter by Git ref (branch, tag, or pull request) |
@@ -99,7 +99,7 @@ gh secure-kit code-scanning alerts get 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -127,7 +127,7 @@ gh secure-kit code-scanning alerts instances 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | `""` | Filter by Git ref (branch, tag, or pull request) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -158,7 +158,7 @@ gh secure-kit code-scanning alerts update 42 --state dismissed --dismissed-reaso
 | ------ | ------- | --------- | ------------- |
 | `--dismissed-comment` | | `""` | Optional comment associated with dismissing the alert |
 | `--dismissed-reason` | | `""` | Reason for dismissing; required when state is dismissed {false positive\|used in tests\|won't fix} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--state` | | | The state to set {dismissed\|open} (required) |
@@ -180,7 +180,7 @@ gh secure-kit code-scanning alerts autofix get 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -201,7 +201,7 @@ gh secure-kit code-scanning alerts autofix create 42 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -229,7 +229,7 @@ gh secure-kit code-scanning alerts autofix commit 42 \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--message` | | `""` | Commit message for the autofix commit |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -262,7 +262,7 @@ gh secure-kit code-scanning analyses list --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | `""` | Filter by Git ref (branch or tag) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -289,7 +289,7 @@ gh secure-kit code-scanning analyses get 201 --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -337,7 +337,7 @@ gh secure-kit code-scanning codeql list --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -362,7 +362,7 @@ gh secure-kit code-scanning codeql get python --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -414,7 +414,7 @@ gh secure-kit code-scanning codeql variant-analyses create \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--language` | | | The CodeQL query language (required) |
 | `--query-pack` | | | Path to a zipped CodeQL query pack file to upload (required) |
@@ -440,7 +440,7 @@ gh secure-kit code-scanning codeql variant-analyses get 123 --repo my-org/contro
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The controller repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -463,7 +463,7 @@ gh secure-kit code-scanning codeql variant-analyses repo-status 123 \
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The controller repository in the format 'owner/repo' |
 | `--target-repo` | | | The scanned repository in the format 'owner/repo' (required) |
@@ -489,7 +489,7 @@ gh secure-kit code-scanning sarif get 47177e22-5596-11eb-80a1-c1e54ef945c6 --rep
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -524,7 +524,7 @@ gh secure-kit code-scanning sarif upload \
 | ------ | ------- | --------- | ------------- |
 | `--checkout-uri` | | `""` | The base directory used in the analysis |
 | `--commit-sha` | | | The SHA of the commit to which the analysis relates (required) |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--ref` | | | The full Git reference (e.g. refs/heads/main) (required) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -579,7 +579,7 @@ gh secure-kit code-scanning default-setup get --repo owner/repo
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template; see "gh help formatting" |
@@ -604,7 +604,7 @@ gh secure-kit code-scanning default-setup update --repo owner/repo --state not-c
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--languages` | | | CodeQL languages to be analyzed (comma-separated, defaults to auto-detected languages) |
 | `--query-suite` | | `""` | CodeQL query suite to be used {default\|extended} |

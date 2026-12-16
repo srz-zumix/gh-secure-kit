@@ -63,7 +63,7 @@ gh secure-kit dependabot alerts list --format json
 | ------ | ------- | --------- | ------------- |
 | `--direction` | | `""` | Sort direction {asc\|desc} |
 | `--ecosystem` | | `""` | Filter by ecosystem {composer\|go\|maven\|npm\|nuget\|pip\|pub\|rubygems\|rust} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name (lists alerts for all repositories in the org) |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
@@ -96,7 +96,7 @@ gh secure-kit dependabot alerts get 1 --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -126,7 +126,7 @@ gh secure-kit dependabot alerts update 1 --state dismissed --dismissed-reason no
 | ------ | ------- | --------- | ------------- |
 | `--dismissed-comment` | | `""` | Optional comment associated with dismissing the alert |
 | `--dismissed-reason` | | `""` | Reason for dismissing; required when state is dismissed {fix_started\|inaccurate\|no_bandwidth\|not_used\|tolerable_risk} |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--repo` | `-R` | `""` | The repository in the format 'owner/repo' |
 | `--state` | | | The state to set {dismissed\|open} (required) |
@@ -155,7 +155,7 @@ gh secure-kit dependabot repository-access list --owner my-org --format json
 
 | Flag | Short | Default | Description |
 | ------ | ------- | --------- | ------------- |
-| `--format` | | | Output format: {json} |
+| `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name |
 | `--template` | `-t` | | Format JSON output using a Go template |
@@ -266,6 +266,10 @@ Enable Dependabot security updates for all eligible repositories in an organizat
 | ------ | ------- | --------- | ------------- |
 | `--owner` | `-o` | | The organization name (optional) |
 ## Security Advisories
+
+Use `--format markdown` (or `--format md`) for a Markdown table with `list` and
+`global list`, or fenced details with `create`, `get`, `global get`, `report`, and
+`update`. The default is text; `--jq` and `--template` require `--format json`.
 
 ### Create temporary private fork (gh secure-kit security-advisories create-fork)
 

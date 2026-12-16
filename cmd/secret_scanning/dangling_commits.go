@@ -7,16 +7,11 @@ import (
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
 	"github.com/srz-zumix/gh-secure-kit/internal/localscan"
+	"github.com/srz-zumix/go-gh-extension/pkg/cmdflags"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
-
-// DanglingCommitsOptions holds the format exporter for dangling-commits
-// command output.
-type DanglingCommitsOptions struct {
-	Exporter cmdutil.Exporter
-}
 
 // NewDanglingCommitsCmd returns the secret-scanning dangling-commits command
 func NewDanglingCommitsCmd() *cobra.Command {
@@ -41,7 +36,7 @@ func NewDanglingCommitsCmd() *cobra.Command {
 		prConcurrency     int
 		scanOptions       localscan.ScanOptions
 	)
-	opts := &DanglingCommitsOptions{}
+	var renderOptions render.RendererOptions
 
 	cmd := &cobra.Command{
 		Use:   "dangling-commits",
@@ -113,7 +108,7 @@ Exits with status 1 if any secret is found.`,
 				return fmt.Errorf("failed to scan dangling commits: %w", err)
 			}
 
-			renderer := render.NewRenderer(opts.Exporter)
+			renderer := render.NewRenderer(renderOptions)
 			if err := localscan.RenderFindings(renderer, findings); err != nil {
 				return fmt.Errorf("failed to render findings: %w", err)
 			}
@@ -152,6 +147,6 @@ Exits with status 1 if any secret is found.`,
 	f.BoolVar(&usePatternCfg, "pattern-config", false, "Filter patterns using the organization's secret scanning pattern configuration")
 	f.BoolVar(&showSecret, "show-secret", false, "Show the full matched secret value instead of a redacted form")
 	f.StringVar(&downloadDir, "download-dir", "", "Directory to write the files that contain a detected secret to, as <dir>/<commit>/<path>")
-	cmdutil.AddFormatFlags(cmd, &opts.Exporter)
+	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 	return cmd
 }
