@@ -377,23 +377,26 @@ func (s *contentScan) emit(scanner *Scanner, frag Fragment) {
 }
 
 func (s *contentScan) rawSelected(frag Fragment) {
-	s.rawSelectedFragments(frag, s.raw)
+	// A selected diff hunk may not be valid Go on its own.
+	goContext := newGoSourceContext(frag.FilePath, frag.Content)
+	s.rawSelectedFragments(frag, func(part Fragment, offset int) {
+		s.rawWithGoContext(part, func(start, end int) bool {
+			return goContext.excludes(offset+start, offset+end)
+		})
+	})
 }
 
-func (s *contentScan) rawSelectedFragments(frag Fragment, scan func(Fragment)) {
+func (s *contentScan) rawSelectedFragments(frag Fragment, scan func(Fragment, int)) {
 	if len(s.lines) == 0 {
-		scan(frag)
+		scan(frag, 0)
 		return
 	}
 	lines := strings.SplitAfter(frag.Content, "\n")
 	baseLine := max(frag.BaseLine, 1)
 	curlSpans := curlPasswords(frag.Content)
-	var offsets []int
-	if len(curlSpans) > 0 {
-		offsets = make([]int, len(lines)+1)
-		for i, line := range lines {
-			offsets[i+1] = offsets[i] + len(line)
-		}
+	offsets := make([]int, len(lines)+1)
+	for i, line := range lines {
+		offsets[i+1] = offsets[i] + len(line)
 	}
 	for _, r := range s.lines {
 		start, end := max(r.Start-baseLine, 0), min(r.End-baseLine+1, len(lines))
@@ -407,13 +410,18 @@ func (s *contentScan) rawSelectedFragments(frag Fragment, scan func(Fragment)) {
 					child.curlSpans = append(child.curlSpans, valueSpan{start: span.start - offsets[start], end: span.end - offsets[start]})
 				}
 			}
-			scan(child)
+			scan(child, offsets[start])
 		}
 	}
 }
 
 func (s *contentScan) raw(frag Fragment) {
-	raw := s.scanner.ScanFragment(frag)
+	goContext := newGoSourceContext(frag.FilePath, frag.Content)
+	s.rawWithGoContext(frag, goContext.excludes)
+}
+
+func (s *contentScan) rawWithGoContext(frag Fragment, excludesGoExpression func(int, int) bool) {
+	raw := s.scanner.scanFragmentContent(frag, frag.Content, nil, excludesGoExpression)
 	if s.scanner.options.DecodeDepth == 0 {
 		s.results = append(s.results, raw...)
 		return
@@ -422,7 +430,7 @@ func (s *contentScan) raw(frag Fragment) {
 	spans := contextualValues(frag.Content)
 	slices.SortFunc(spans, func(a, b valueSpan) int { return a.start - b.start })
 	for _, span := range spans {
-		if span.query {
+		if span.query || excludesGoExpression(span.start, span.end) {
 			continue
 		}
 		line += strings.Count(frag.Content[countedTo:span.start], "\n")
