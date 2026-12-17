@@ -60,7 +60,7 @@ returning the account login, ID, and type. Installation tokens use GET /installa
 instead and do not return a user. Repeat --verify-host HOST to select one or more
 configured GitHub hosts instead; only the selected hosts are checked.
 Other providers retain their fixed endpoints. Credentials are used in authentication
-headers, not uploaded as file contents. Use --verify to triage leaked credentials:
+headers (Slack webhook URLs as the request URL), not uploaded as file contents. Use --verify to triage leaked credentials:
 it confirms whether a detected credential is still live and, for GitHub tokens,
 which account owns it, so the credential can be revoked. This is the same kind of
 check GitHub secret scanning validity checks perform; each credential is sent only
@@ -173,7 +173,7 @@ func runVerify(ctx context.Context, cmd *cobra.Command, opts *urlverify.VerifyOp
 		return urlverify.GetHostAuthExcludingEnv(ctx, host, account, opts.FingerprintKeyEnv)
 	}
 	engine.BeforeVerify = func(destinations []string) error {
-		if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Authentication verification endpoints (detected credentials are used in HTTPS authentication headers; JWT expiry is checked offline): %s\n", strings.Join(destinations, ", ")); err != nil {
+		if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Authentication verification endpoints (detected credentials are used in HTTPS authentication headers, or as the request URL for Slack webhooks; JWT expiry is checked offline): %s\n", strings.Join(destinations, ", ")); err != nil {
 			return fmt.Errorf("failed to write verification destination warning")
 		}
 		return nil

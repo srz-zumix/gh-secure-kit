@@ -364,7 +364,18 @@ func verifyTokenResultAtWithPolicy(ctx context.Context, client *http.Client, pat
 	if method == "" {
 		method = http.MethodGet
 	}
-	request, err := http.NewRequestWithContext(ctx, method, endpoint, nil)
+	target := endpoint
+	var body io.Reader
+	if provider.webhook {
+		if !slackWebhookURLPattern.MatchString(secret) {
+			result.Detail = "Slack webhook URL is invalid"
+			return result
+		}
+		// An empty JSON object has no text, so Slack rejects it without posting a message.
+		target = secret
+		body = strings.NewReader("{}")
+	}
+	request, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		result.Detail = "authentication request could not be created"
 		return result
@@ -374,9 +385,12 @@ func verifyTokenResultAtWithPolicy(ctx context.Context, client *http.Client, pat
 	if provider.github {
 		request.Header.Set("Accept", "application/vnd.github+json")
 	}
-	if provider.basic {
+	switch {
+	case provider.webhook:
+		request.Header.Set("Content-Type", "application/json")
+	case provider.basic:
 		request.SetBasicAuth(secret, "")
-	} else {
+	default:
 		request.Header.Set("Authorization", "Bearer "+secret)
 	}
 	response, err := client.Do(request)
@@ -398,7 +412,8 @@ func verifyTokenResultAtWithPolicy(ctx context.Context, client *http.Client, pat
 		}
 	}
 	result.Validity = classifyVerificationResponse(ctx, pattern, response)
-	if conservative && response.StatusCode != http.StatusUnauthorized && result.Validity == ValidityInactive {
+	// Slack webhook inactive results come only from explicit error codes, so they are not downgraded.
+	if conservative && !provider.webhook && response.StatusCode != http.StatusUnauthorized && result.Validity == ValidityInactive {
 		result.Validity = ValidityUnknown
 	}
 	if result.Validity != ValidityActive {
@@ -430,6 +445,9 @@ func decodeGitHubUser(body io.Reader) *GitHubUser {
 func classifyVerificationResponse(ctx context.Context, pattern string, response *http.Response) string {
 	if ctx.Err() != nil {
 		return ValidityUnknown
+	}
+	if pattern == "slack_webhook_url" {
+		return classifySlackWebhookResponse(response)
 	}
 	if response.StatusCode == http.StatusUnauthorized {
 		// SendGrid returns 401 for valid keys blocked by IP Access Management.
@@ -485,6 +503,24 @@ func classifyVerificationResponse(ctx context.Context, pattern string, response 
 	}
 	if response.StatusCode == http.StatusOK {
 		return ValidityActive
+	}
+	return ValidityUnknown
+}
+
+// classifySlackWebhookResponse maps Slack's plain-text webhook errors. A valid webhook rejects {} with no_text.
+func classifySlackWebhookResponse(response *http.Response) string {
+	const maxBody = 4096
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
+	if err != nil || len(data) > maxBody {
+		return ValidityUnknown
+	}
+	switch strings.TrimSpace(string(data)) {
+	case "no_text":
+		if response.StatusCode == http.StatusBadRequest {
+			return ValidityActive
+		}
+	case "no_service", "no_active_hooks", "invalid_token", "no_team", "team_disabled":
+		return ValidityInactive
 	}
 	return ValidityUnknown
 }

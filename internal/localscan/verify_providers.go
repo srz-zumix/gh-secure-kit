@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,9 +20,16 @@ type verificationProvider struct {
 	method string
 	basic  bool
 	github bool
+	// webhook providers send the detected URL itself as the request target.
+	webhook bool
 }
 
 const githubPublicVerificationURL = "https://api.github.com/user"
+
+// slackWebhookVerificationURL is a display placeholder; the detected webhook URL is the request target.
+const slackWebhookVerificationURL = "https://hooks.slack.com/services/{webhook}"
+
+var slackWebhookURLPattern = regexp.MustCompile(`^https://hooks\.slack\.com/services/T[0-9A-Za-z]{8,10}/B[0-9A-Za-z]{8,10}/[0-9A-Za-z]{24}$`)
 
 var verificationProviders = map[string]verificationProvider{
 	"github_personal_access_token": {url: githubPublicVerificationURL, github: true},
@@ -29,6 +37,7 @@ var verificationProviders = map[string]verificationProvider{
 	"github_oauth_token":           {url: githubPublicVerificationURL, github: true},
 	"github_app_token":             {url: "https://api.github.com/installation/repositories", github: true},
 	"slack_token":                  {url: "https://slack.com/api/auth.test", method: http.MethodPost},
+	"slack_webhook_url":            {url: slackWebhookVerificationURL, method: http.MethodPost, webhook: true},
 	"stripe_api_key":               {url: "https://api.stripe.com/v1/balance", basic: true},
 	"sendgrid_api_key":             {url: "https://api.sendgrid.com/v3/scopes"},
 	"npm_access_token":             {url: "https://registry.npmjs.org/-/whoami"},

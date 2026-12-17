@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -56,6 +57,9 @@ func TestGitHubVerificationURL(t *testing.T) {
 func TestVerificationGitHubEnterpriseRouting(t *testing.T) {
 	const host = "github.example.com:8443"
 	for pattern, provider := range verificationProviders {
+		if provider.webhook {
+			continue
+		}
 		t.Run(pattern, func(t *testing.T) {
 			var requests atomic.Int32
 			var publicRequests atomic.Int32
@@ -574,6 +578,9 @@ func localVerificationClient(t *testing.T, handler http.HandlerFunc) *http.Clien
 
 func TestVerificationProviderResponses(t *testing.T) {
 	for pattern, provider := range verificationProviders {
+		if provider.webhook {
+			continue
+		}
 		t.Run(pattern, func(t *testing.T) {
 			for _, tc := range []struct {
 				name, body, want string
@@ -668,6 +675,65 @@ func TestVerificationProviderSpecificErrors(t *testing.T) {
 				t.Fatalf("unexpected exclusion result for validity %q", tc.want)
 			}
 		})
+	}
+}
+
+// Split so the synthetic webhook path is not a literal secret-scanner match.
+const testSlackWebhookURL = "https://hooks.slack.com/services/" + "T0SYNTH00/B0SYNTH00/" + "abcdefghijklmnopqrstuvwx"
+
+func TestSlackWebhookVerification(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		want       string
+	}{
+		{"valid webhook rejects empty payload", "no_text", http.StatusBadRequest, ValidityActive},
+		{"missing webhook", "no_service", http.StatusNotFound, ValidityInactive},
+		{"disabled webhook", "no_active_hooks", http.StatusForbidden, ValidityInactive},
+		{"invalid payload", "invalid_payload", http.StatusBadRequest, ValidityUnknown},
+		{"rate limited", "", http.StatusTooManyRequests, ValidityUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+				if request.Method != http.MethodPost || request.URL.Path != "/services/T0SYNTH00/B0SYNTH00/abcdefghijklmnopqrstuvwx" {
+					t.Error("unexpected webhook request")
+				}
+				if request.Header.Get("Authorization") != "" {
+					t.Error("webhook request sent an authorization header")
+				}
+				payload, err := io.ReadAll(request.Body)
+				if err != nil || string(payload) != "{}" {
+					t.Error("webhook payload was not an empty JSON object")
+				}
+				writer.WriteHeader(tc.status)
+				writeVerificationResponse(t, writer, tc.body)
+			})
+			findings := []Finding{{rawSecret: testSlackWebhookURL, verificationPattern: "slack_webhook_url"}}
+			// The CLI uses the conservative policy; Slack's explicit inactive codes must still be reported.
+			if err := verifyFindingsWithHostSets(context.Background(), findings, client, [][]string{{"github.com"}}, 1, true); err != nil {
+				t.Fatal(err)
+			}
+			if findings[0].Validity != tc.want {
+				t.Fatalf("got %q, want %q", findings[0].Validity, tc.want)
+			}
+			if len(findings[0].Verification) != 1 || findings[0].Verification[0].Endpoint != slackWebhookVerificationURL {
+				t.Fatal("verification endpoint exposed the webhook URL")
+			}
+		})
+	}
+}
+
+func TestSlackWebhookRejectsNonWebhookURL(t *testing.T) {
+	var requests atomic.Int32
+	client := localVerificationClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		requests.Add(1)
+	})
+	findings := []Finding{{rawSecret: "https://hooks.slack.com.example.test/services/T0SYNTH00/B0SYNTH00/abcdefghijklmnopqrstuvwx", verificationPattern: "slack_webhook_url"}}
+	if err := verifyFindings(context.Background(), findings, client); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 0 || findings[0].Validity != ValidityUnknown {
+		t.Fatalf("made %d requests, validity %q", requests.Load(), findings[0].Validity)
 	}
 }
 
