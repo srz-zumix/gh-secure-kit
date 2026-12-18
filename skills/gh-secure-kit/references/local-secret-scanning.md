@@ -80,8 +80,9 @@ The API cannot return a complete diff for every commit, so the scan fails instea
 
 Both `local check` and `local copilot` accept the optional `--verify` flag
 (default: `false`) to check the validity of detected values. Supported credentials
-authenticate requests to the provider's official HTTPS endpoints below.
-Detected credentials are used in authentication headers, not uploaded as scan
+authenticate requests to the provider's official HTTPS endpoints below;
+Slack webhook URLs are the request target themselves.
+Detected credentials are used in authentication headers (Slack webhook URLs as the request URL), not uploaded as scan
 contents. Use it to triage leaked credentials: it confirms whether a detected credential
 is still live and, for GitHub tokens, which account owns it, so the credential can
 be revoked. This is the same kind of check GitHub secret scanning validity checks
@@ -102,6 +103,14 @@ masked by default.
 | SendGrid | GET | `https://api.sendgrid.com/v3/scopes` |
 | npm | GET | `https://registry.npmjs.org/-/whoami` |
 | OpenAI | GET | `https://api.openai.com/v1/models` |
+| Slack webhook URL | POST (`{}` body, no message posted) | the detected webhook URL |
+
+Slack webhook URLs are verified by posting an empty JSON object (`{}`) to the webhook
+URL itself. Slack rejects a payload without `text`, so no message is posted. `no_text`
+is reported as `active`. The explicit errors `no_active_hooks`, `invalid_token`,
+`no_team`, and `team_disabled` are reported as `inactive`, and other responses,
+including `no_service`, as `unknown`. Webhook `inactive` results are not downgraded to `unknown` by the
+conservative policy. Malformed or non-Slack webhook URLs are not requested.
 
 GitHub user tokens use read-only `GET /user`, returning the account's login, ID,
 and type from the same response without additional requests. The optional
@@ -125,7 +134,7 @@ requested. Results describe the check at that moment:
 - `unsupported`: no verifier exists, including custom or overridden patterns.
 
 AWS credentials, Google API keys, Google OAuth client secrets, Slack app-level
-tokens, Slack webhook URLs, PyPI tokens, Azure storage keys, private keys, and
+tokens, PyPI tokens, Azure storage keys, private keys, and
 GitHub refresh tokens are unsupported. AWS Access Key IDs, Secret Access Keys,
 and session tokens are detected independently; they are not paired, and
 `--verify` does not send them to AWS. AWS findings therefore have
