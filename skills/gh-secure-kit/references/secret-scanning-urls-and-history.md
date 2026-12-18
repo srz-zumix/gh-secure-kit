@@ -127,8 +127,8 @@ The command prints actual verification
 destinations to stderr before checking tokens. JWT expiry checks are offline.
 Verification network failures are `unknown`, not `inactive`; unsupported
 patterns are `unsupported`. Non-401 HTTP responses cannot produce `inactive`
-except when a Slack webhook returns one of the error codes listed under Token
-validity checks.
+except when a Slack webhook returns `no_service`, `no_active_hooks`,
+`invalid_token`, `no_team`, or `team_disabled`.
 Matched values are never output. Recognized secrets in the input URL and
 preserved JSON fields are fully redacted. `--fingerprint` selects `none`
 (default), `sha256`, or `hmac-sha256`. SHA-256 fingerprints may allow guessing
