@@ -117,7 +117,7 @@ The optional JSON/JSONL `verification` array records each endpoint's `validity`
 and, when available, `github_user` (`login`, `id`, optional `type`).
 Table output adds an `AUTHENTICATION` column when endpoint results are available.
 These identifiers identify the account, not the token's name or permissions.
-Detected credentials are used in authentication headers, not uploaded as scan
+Detected credentials are used in authentication headers (Slack webhook URLs as the request URL), not uploaded as scan
 contents. Use it to triage leaked credentials: it confirms whether a detected credential
 is still live and, for GitHub tokens, which account owns it, so the credential can
 be revoked. This is the same kind of check GitHub secret scanning validity checks
@@ -126,7 +126,8 @@ read-only requests.
 The command prints actual verification
 destinations to stderr before checking tokens. JWT expiry checks are offline.
 Verification network failures are `unknown`, not `inactive`; unsupported
-patterns are `unsupported`. Non-401 HTTP responses cannot produce `inactive`.
+patterns are `unsupported`. Non-401 HTTP responses cannot produce `inactive`, except Slack webhook
+URLs, whose explicit error codes such as `no_active_hooks` do.
 Matched values are never output. Recognized secrets in the input URL and
 preserved JSON fields are fully redacted. `--fingerprint` selects `none`
 (default), `sha256`, or `hmac-sha256`. SHA-256 fingerprints may allow guessing

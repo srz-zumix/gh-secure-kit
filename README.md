@@ -1630,7 +1630,8 @@ read-only requests.
 The command prints actual verification destinations to stderr before checking
 tokens.
 JWT expiry checks are offline. Verification network failures are `unknown`, not
-`inactive`; non-401 HTTP responses cannot produce `inactive`, and unsupported
+`inactive`; non-401 HTTP responses cannot produce `inactive` (except Slack
+webhook URLs, whose explicit error codes such as `no_active_hooks` do), and unsupported
 patterns are `unsupported`. Matched values are never
 output. Recognized secrets in the input URL and preserved JSON fields are fully
 redacted. `--fingerprint` selects `none` (default), `sha256`, or `hmac-sha256`.
@@ -2195,9 +2196,9 @@ masked by default.
 
 Slack webhook URLs are verified by posting an empty JSON object (`{}`) to the webhook
 URL itself. Slack rejects a payload without `text`, so no message is posted. `no_text`
-is reported as `active`. The explicit errors `no_service`, `no_active_hooks`,
-`invalid_token`, `no_team`, and `team_disabled` are reported as `inactive`, and other
-responses as `unknown`. Webhook `inactive` results are not downgraded to `unknown` by the
+is reported as `active`. The explicit errors `no_active_hooks`, `invalid_token`,
+`no_team`, and `team_disabled` are reported as `inactive`, and other responses,
+including `no_service`, as `unknown`. Webhook `inactive` results are not downgraded to `unknown` by the
 conservative policy. Malformed or non-Slack webhook URLs are not requested.
 
 GitHub user tokens use read-only `GET /user`, returning the account's login, ID,
