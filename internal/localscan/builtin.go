@@ -24,6 +24,10 @@ func BuiltinPatterns() []Pattern {
 		mustPattern("google_api_key", "google_api_key", "Google API Key", `AIza[0-9A-Za-z\-_]{35}`),
 		// Match the entire URL-safe run rather than leaving a longer secret's suffix exposed.
 		mustPattern("google_oauth_client_secret", "google_oauth_client_secret", "Google OAuth Client Secret", `\bGOCSPX-[0-9A-Za-z_-]{28,}`),
+		// Atlassian API tokens (ATATT), admin API keys (ATCTT) and organization
+		// API keys (ATOAT). Lengths are not fixed by public documentation, so
+		// match the entire run; entropy filters long placeholders.
+		withEntropy(mustPattern("atlassian_api_token", "atlassian_api_token", "Atlassian API Token", `\bAT(?:ATT|CTT|OAT)[A-Za-z0-9_\-=]{100,}`), 3.5),
 		mustPattern("slack_token", "slack_token", "Slack Token", `(?:xoxe\.)?xox[baprs]-[0-9A-Za-z-]{10,250}`),
 		mustPattern("slack_app_token", "slack_app_token", "Slack App-Level Token", `xapp-[0-9]+-[0-9A-Za-z]+-[0-9]+-[0-9A-Za-z]+`),
 		mustPattern("slack_webhook_url", "slack_webhook_url", "Slack Webhook URL", `https://hooks\.slack\.com/services/T[0-9A-Za-z]{8,10}/B[0-9A-Za-z]{8,10}/[0-9A-Za-z]{24}`),
@@ -44,6 +48,11 @@ func BuiltinPatterns() []Pattern {
 		{ID: jksFile, TokenType: jksFile, DisplayName: "JKS File", Source: "builtin", Enabled: true},
 		mustPattern("jwt", "jwt", "JSON Web Token", `eyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{10,}`),
 	}
+}
+
+func withEntropy(p Pattern, entropy float64) Pattern {
+	p.Entropy = entropy
+	return p
 }
 
 func mustPEMPattern(id, tokenType, name, header, body string) Pattern {

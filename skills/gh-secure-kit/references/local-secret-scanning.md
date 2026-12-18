@@ -495,6 +495,9 @@ configured entropy threshold. Recognized credential keys such as `password`,
 also accept short or low-entropy literals. Matching is case-insensitive and
 recognizes separator variants and dot-qualified keys. Blank values, dynamic
 expressions, explicit placeholders, and allowlisted values are still skipped.
+Values in Markdown inline code after a colon, such as
+``Password: `value` ``, are also recognized; backtick values after `=` are
+treated as shell command substitution and skipped.
 The 1,024-byte matching limit still applies. Kubernetes Secret `data` is
 decoded before matching; `stringData` stays plain.
 
@@ -509,6 +512,12 @@ blocks. Even one-character passwords qualify; dynamic values and placeholders
 are skipped. Fingerprints use only the password after the first colon,
 including any subsequent colons. The scanner does not run curl or send these
 passwords to a provider.
+
+`atlassian_api_token` detects Atlassian API tokens (`ATATT`), admin API keys
+(`ATCTT`), and organization API keys (`ATOAT`) followed by at least 100
+URL-safe or `=` characters, with or without a surrounding key. Low-entropy
+placeholders are skipped. `--verify` reports `unsupported` because Atlassian
+authentication also requires the account email.
 
 JSON and JSON Lines are recognized by `.json`, `.jsonl`, `.ndjson`, `.tfstate`,
 `.tfstate.backup`, `.ipynb`, and `.har`, or by valid object/array content

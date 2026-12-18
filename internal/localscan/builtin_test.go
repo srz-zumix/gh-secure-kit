@@ -160,6 +160,36 @@ func TestGoogleOAuthClientSecretPattern(t *testing.T) {
 	}
 }
 
+func TestAtlassianAPITokenPattern(t *testing.T) {
+	scanner, err := NewScanner(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("Fq3_vZ8-kR1xN6=pW4tL", 10) + "0A1B2C3D"
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"api token", "ATATT3" + body, "ATATT3" + body},
+		{"admin key in prose", "API key: ATCTT3" + body + " (revoked)", "ATCTT3" + body},
+		{"organization key", "ATOAT" + body, "ATOAT" + body},
+		{"short", "ATATT3" + body[:80], ""},
+		{"placeholder", "ATATT3" + strings.Repeat("x", 186), ""},
+		{"embedded in word", "XATATT3" + body, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ""
+			for _, finding := range scanner.ScanFragment(Fragment{Content: tc.input}) {
+				if finding.PatternID == "atlassian_api_token" {
+					got = finding.Secret
+				}
+			}
+			if got != tc.want {
+				t.Fatalf("atlassian match = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuiltinClassicPATHonorsGithubTokenOverride(t *testing.T) {
 	// The org pattern configuration keys the classic PAT detector by the
 	// "github_token" token type, so BuiltinPatterns() must use that value for

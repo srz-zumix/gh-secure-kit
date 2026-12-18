@@ -155,6 +155,9 @@ func TestCredentialAssignmentsDistinguishComparisons(t *testing.T) {
 		{"assignment after comparison", `if input.Secret == "" { token = "=fixture" }`, "=fixture"},
 		{"leading equals in shell assignment", `token==fixture`, "=fixture"},
 		{"literal in comment", `// password: 'fixture'`, "fixture"},
+		{"markdown inline code", "- Password: `" + fixture + "`.\n", fixture},
+		{"shell command substitution", "password=`" + fixture + "`", ""},
+		{"inline code with spaces", "password: `openssl rand -hex 16`", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := scanner.ScanFragment(Fragment{Content: tt.text})

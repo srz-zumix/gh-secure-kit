@@ -18,12 +18,14 @@ const (
 )
 
 var (
-	genericKeywords       = []string{"key", "api", "token", "secret", "password", "passwd", "passphrase", "pwd", "auth", "credential", "client", "access"}
-	sensitiveNames        = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
-	genericStopWords      = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
-	identifierClean       = strings.NewReplacer("_", "", "-", "", ".", "")
-	assignment            = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `(["']?)([A-Za-z0-9+/=_\-.~]+))`)
-	literalAssignment     = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+))`)
+	genericKeywords   = []string{"key", "api", "token", "secret", "password", "passwd", "passphrase", "pwd", "auth", "credential", "client", "access"}
+	sensitiveNames    = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
+	genericStopWords  = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
+	identifierClean   = strings.NewReplacer("_", "", "-", "", ".", "")
+	assignment        = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `(["']?)([A-Za-z0-9+/=_\-.~]+))`)
+	literalAssignment = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+))`)
+	// inlineCodeAssignment matches a colon-assigned value in Markdown inline code; '=' with backticks is shell command substitution.
+	inlineCodeAssignment  = regexp.MustCompile(assignmentKey + `[ \t]*:[ \t]*\x60([^\x60\s]+)\x60`)
 	cliCredentialFlag     = regexp.MustCompile(`(^|[ \t\r\n"'\x60{[(,;])(-{1,2})([A-Za-z_][A-Za-z0-9_.-]*)([ \t]*=[ \t]*|[ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[A-Za-z0-9+/=_~][A-Za-z0-9+/=_\-.~]*)`)
 	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
 	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
@@ -105,6 +107,15 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 			continue
 		}
 		values = append(values, valueSpan{start: start, end: end, key: key})
+	}
+	if strings.Contains(content, "`") {
+		for _, m := range inlineCodeAssignment.FindAllStringSubmatchIndex(content, -1) {
+			key := content[m[2]:m[3]]
+			if inURL(m[2]) || !credentialKey(key) || !assignmentKeyBoundary(content, m[2]) {
+				continue
+			}
+			values = append(values, valueSpan{start: m[4], end: m[5], key: key})
+		}
 	}
 	for _, m := range cliCredentialFlag.FindAllStringSubmatchIndex(content, -1) {
 		key := content[m[6]:m[7]]
