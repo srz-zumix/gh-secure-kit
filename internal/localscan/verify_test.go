@@ -688,7 +688,7 @@ func TestSlackWebhookVerification(t *testing.T) {
 		want       string
 	}{
 		{"valid webhook rejects empty payload", "no_text", http.StatusBadRequest, ValidityActive},
-		{"missing webhook", "no_service", http.StatusNotFound, ValidityUnknown},
+		{"missing webhook", "no_service", http.StatusNotFound, ValidityInactive},
 		{"disabled webhook", "no_active_hooks", http.StatusForbidden, ValidityInactive},
 		{"invalid payload", "invalid_payload", http.StatusBadRequest, ValidityUnknown},
 		{"rate limited", "", http.StatusTooManyRequests, ValidityUnknown},
