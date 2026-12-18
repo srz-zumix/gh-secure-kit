@@ -519,7 +519,7 @@ func classifySlackWebhookResponse(response *http.Response) string {
 		if response.StatusCode == http.StatusBadRequest {
 			return ValidityActive
 		}
-	case "no_active_hooks", "invalid_token", "no_team", "team_disabled":
+	case "no_service", "no_active_hooks", "invalid_token", "no_team", "team_disabled":
 		return ValidityInactive
 	}
 	return ValidityUnknown
