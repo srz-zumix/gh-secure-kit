@@ -18,12 +18,14 @@ const (
 )
 
 var (
-	genericKeywords       = []string{"key", "api", "token", "secret", "password", "passwd", "passphrase", "pwd", "auth", "credential", "client", "access"}
-	sensitiveNames        = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
-	genericStopWords      = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
-	identifierClean       = strings.NewReplacer("_", "", "-", "", ".", "")
-	assignment            = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `(["']?)([A-Za-z0-9+/=_\-.~]+))`)
-	literalAssignment     = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+))`)
+	genericKeywords   = []string{"key", "api", "token", "secret", "password", "passwd", "passphrase", "pwd", "auth", "credential", "client", "access"}
+	sensitiveNames    = []string{"apikey", "apitoken", "accesskey", "accesstoken", "secret", "token", "password", "passwd", "privatekey", "credential"}
+	genericStopWords  = []string{"example", "sample", "dummy", "test", "changeme", "your_", "xxxx", "<", "${", "{{", "%(", "$("}
+	identifierClean   = strings.NewReplacer("_", "", "-", "", ".", "")
+	assignment        = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `(["']?)([A-Za-z0-9+/=_\-.~]+))`)
+	literalAssignment = regexp.MustCompile(assignmentKey + `(?:` + comparisonOperator + `|` + assignmentOperator + `("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^ \t\r\n"'\x60,;{}\[\]]+))`)
+	// inlineCodeAssignment matches a colon-assigned value in Markdown inline code; '=' with backticks is shell command substitution.
+	inlineCodeAssignment  = regexp.MustCompile(assignmentKey + `[ \t]*:[ \t]*\x60([^\x60\s]+)\x60`)
 	cliCredentialFlag     = regexp.MustCompile(`(^|[ \t\r\n"'\x60{[(,;])(-{1,2})([A-Za-z_][A-Za-z0-9_.-]*)([ \t]*=[ \t]*|[ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[A-Za-z0-9+/=_~][A-Za-z0-9+/=_\-.~]*)`)
 	dynamicCredential     = regexp.MustCompile(`\$[A-Za-z_0-9@*#?!$-]|%[A-Za-z_][A-Za-z_0-9]*%`)
 	credentialPlaceholder = regexp.MustCompile(`^(?:your|example|sample|dummy)[_-](?:api[_-]?key|access[_-]?token|client[_-]?secret|webhook[_-]?secret|pass|password|passwd|passphrase|secret|token|key|user|username)$`)
@@ -87,6 +89,27 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	inURL := func(offset int) bool {
 		return overlapsSortedValues(urls, offset, offset+1)
 	}
+	var inlineCode []valueSpan
+	if strings.Contains(content, "`") {
+		for _, m := range inlineCodeAssignment.FindAllStringSubmatchIndex(content, -1) {
+			key := content[m[2]:m[3]]
+			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || insideDoubleQuotes(content, m[0]) {
+				continue
+			}
+			if !credentialKey(key) && !genericName(key, content[m[4]:m[5]]) {
+				continue
+			}
+			inlineCode = append(inlineCode, valueSpan{start: m[4], end: m[5], key: key})
+		}
+	}
+	inInlineCode := func(start, end int) bool {
+		for _, v := range inlineCode {
+			if start >= v.start && end <= v.end {
+				return true
+			}
+		}
+		return false
+	}
 	for _, m := range literalAssignment.FindAllStringSubmatchIndex(content, -1) {
 		start, end := m[4], m[5]
 		if start < 0 {
@@ -96,7 +119,7 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 		if inURL(m[2]) || !credentialKey(key) || !assignmentKeyBoundary(content, m[2]) {
 			continue
 		}
-		if !assignmentValueBoundary(content, end) {
+		if !assignmentValueBoundary(content, end) || inInlineCode(m[2], end) {
 			continue
 		}
 		if content[start] == '"' || content[start] == '\'' {
@@ -106,6 +129,7 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 		}
 		values = append(values, valueSpan{start: start, end: end, key: key})
 	}
+	values = append(values, inlineCode...)
 	for _, m := range cliCredentialFlag.FindAllStringSubmatchIndex(content, -1) {
 		key := content[m[6]:m[7]]
 		if !credentialKey(key) || inURL(m[6]) {
@@ -171,6 +195,22 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 func assignmentKeyBoundary(content string, keyStart int) bool {
 	return keyStart == 0 || content[keyStart-1] != '-' &&
 		strings.ContainsRune(" \t\r\n\"'`{[,;(", rune(content[keyStart-1]))
+}
+
+// insideDoubleQuotes reports whether offset follows an unclosed double quote on its line,
+// where backticks are shell command substitution rather than Markdown inline code.
+func insideDoubleQuotes(content string, offset int) bool {
+	lineStart := strings.LastIndexByte(content[:offset], '\n') + 1
+	quoted := false
+	for i := lineStart; i < offset; i++ {
+		switch content[i] {
+		case '\\':
+			i++
+		case '"':
+			quoted = !quoted
+		}
+	}
+	return quoted
 }
 
 func assignmentValueBoundary(content string, end int) bool {
