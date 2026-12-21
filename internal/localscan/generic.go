@@ -2,6 +2,7 @@ package localscan
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -89,26 +90,30 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	inURL := func(offset int) bool {
 		return overlapsSortedValues(urls, offset, offset+1)
 	}
-	var inlineCode []valueSpan
+	var inlineCode, suppress []valueSpan
 	if strings.Contains(content, "`") {
+		quotes := quoteTracker{content: content}
 		for _, m := range inlineCodeAssignment.FindAllStringSubmatchIndex(content, -1) {
 			key := content[m[2]:m[3]]
-			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || insideDoubleQuotes(content, m[0]) {
+			credential := credentialKey(key)
+			if !credential && !genericName(key, content[m[4]:m[5]]) {
 				continue
 			}
-			if !credentialKey(key) && !genericName(key, content[m[4]:m[5]]) {
+			// Check quote state at the opening backtick so quoted keys still count.
+			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || quotes.inside(m[4]-1) {
 				continue
 			}
-			inlineCode = append(inlineCode, valueSpan{start: m[4], end: m[5], key: key})
+			span := valueSpan{start: m[4], end: m[5], key: key}
+			inlineCode = append(inlineCode, span)
+			if credential {
+				suppress = append(suppress, span)
+			}
 		}
 	}
+	// suppress holds ordered, non-overlapping credential-keyed inline values.
 	inInlineCode := func(start, end int) bool {
-		for _, v := range inlineCode {
-			if start >= v.start && end <= v.end {
-				return true
-			}
-		}
-		return false
+		i := sort.Search(len(suppress), func(i int) bool { return suppress[i].end >= end })
+		return i < len(suppress) && start >= suppress[i].start
 	}
 	for _, m := range literalAssignment.FindAllStringSubmatchIndex(content, -1) {
 		start, end := m[4], m[5]
@@ -150,7 +155,7 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 			continue
 		}
 		key := content[m[2]:m[3]]
-		if inURL(m[2]) || credentialKey(key) {
+		if inURL(m[2]) || credentialKey(key) || inInlineCode(m[2], end) {
 			continue
 		}
 		if m[4] != m[5] {
@@ -211,6 +216,34 @@ func insideDoubleQuotes(content string, offset int) bool {
 		}
 	}
 	return quoted
+}
+
+// quoteTracker answers insideDoubleQuotes for ascending offsets in linear total time.
+type quoteTracker struct {
+	content string
+	pos     int
+	quoted  bool
+}
+
+func (q *quoteTracker) inside(offset int) bool {
+	if offset < q.pos {
+		return insideDoubleQuotes(q.content, offset)
+	}
+	for q.pos < offset {
+		c := q.content[q.pos]
+		q.pos++
+		switch c {
+		case '\\':
+			if q.pos < len(q.content) && q.content[q.pos] != '\n' {
+				q.pos++
+			}
+		case '"':
+			q.quoted = !q.quoted
+		case '\n':
+			q.quoted = false
+		}
+	}
+	return q.quoted
 }
 
 func assignmentValueBoundary(content string, end int) bool {
