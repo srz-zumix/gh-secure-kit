@@ -414,7 +414,23 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 		} else {
 			spans = append(spans, contextualAssignments(stringContent, urlSpans)...)
 		}
+		// Accept generic inline-code values first so assignments nested in them collapse into one finding.
+		slices.SortStableFunc(spans, func(a, b valueSpan) int {
+			if a.inlineCode == b.inlineCode {
+				return 0
+			}
+			if a.inlineCode {
+				return -1
+			}
+			return 1
+		})
+		var acceptedInline []valueSpan
 		for _, span := range spans {
+			if !span.inlineCode && slices.ContainsFunc(acceptedInline, func(o valueSpan) bool {
+				return o.start <= span.start && span.end <= o.end
+			}) {
+				continue
+			}
 			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
 				continue
 			}
@@ -441,6 +457,9 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				!span.query && overlapsSortedValues(querySpans, span.start, span.end) ||
 				(curl != nil && overlapsValue(curlSpans, span.start, span.end)) {
 				continue
+			}
+			if span.inlineCode {
+				acceptedInline = append(acceptedInline, span)
 			}
 			line, column := fragmentLine(frag, strings.Count(stringContent[:span.start], "\n")+1), span.start-lineStartAt(stringContent, span.start)
 			if f, ok := s.makeFinding(*generic, frag, value, lineAt(stringContent, span.start), line, column); ok {

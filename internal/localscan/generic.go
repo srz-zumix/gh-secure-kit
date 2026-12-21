@@ -41,6 +41,9 @@ type valueSpan struct {
 	start, end int
 	key        string
 	query      bool
+	// inlineCode marks a generic-keyed Markdown inline-code value; assignments nested
+	// inside it are dropped when the outer value is accepted.
+	inlineCode bool
 }
 
 func keyedValue(key, value string) string {
@@ -103,7 +106,7 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || quotes.inside(m[4]-1) {
 				continue
 			}
-			span := valueSpan{start: m[4], end: m[5], key: key}
+			span := valueSpan{start: m[4], end: m[5], key: key, inlineCode: !credential}
 			inlineCode = append(inlineCode, span)
 			if credential {
 				suppress = append(suppress, span)
@@ -213,6 +216,10 @@ func insideDoubleQuotes(content string, offset int) bool {
 			i++
 		case '"':
 			quoted = !quoted
+		case '`':
+			if !quoted {
+				i = skipCodeSpan(content, i, offset)
+			}
 		}
 	}
 	return quoted
@@ -239,11 +246,29 @@ func (q *quoteTracker) inside(offset int) bool {
 			}
 		case '"':
 			q.quoted = !q.quoted
+		case '`':
+			if !q.quoted {
+				q.pos = skipCodeSpan(q.content, q.pos-1, offset) + 1
+			}
 		case '\n':
 			q.quoted = false
 		}
 	}
 	return q.quoted
+}
+
+// skipCodeSpan returns the closing backtick index of the Markdown code span opened at open
+// when it closes on the same line before limit, so its literal quotes are ignored; otherwise open.
+func skipCodeSpan(content string, open, limit int) int {
+	for i := open + 1; i < limit; i++ {
+		switch content[i] {
+		case '`':
+			return i
+		case '\n':
+			return open
+		}
+	}
+	return open
 }
 
 func assignmentValueBoundary(content string, end int) bool {

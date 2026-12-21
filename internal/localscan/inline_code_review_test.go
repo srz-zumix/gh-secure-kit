@@ -9,6 +9,7 @@ func TestInlineCodeAssignmentReviewCases(t *testing.T) {
 	}{
 		{"Password: `token=abc`\n", []string{"token=abc"}},
 		{"echo \"password: `uuidgen`\"\n", nil},
+		{"Password: `ab\"cd`, token: `efgh`\n", []string{"ab\"cd", "efgh"}},
 		{"admin_password: `z5M2b7K4q9S3x6T8`\n", []string{"z5M2b7K4q9S3x6T8"}}, // gitleaks:allow (synthetic test fixture)
 	}
 	for _, c := range cases {
