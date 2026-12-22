@@ -2,6 +2,7 @@ package localscan
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +66,21 @@ func TestInlineCodeGenericFindingReviewCases(t *testing.T) {
 	allow.Allowlist.Regexes = append(allow.Allowlist.Regexes, regexp.MustCompile(`^token=`))
 	if got := allow.ScanFragment(Fragment{Content: "repo_token: `token=z5M2b7K4q9S3x6T8`"}); len(got) != 1 { // gitleaks:allow (synthetic test fixture)
 		t.Fatalf("allowlisted outer value hid the nested token: %d findings", len(got))
+	}
+}
+
+func TestInlineCodeMetadataMasksWholeFieldBeforeNestedRedaction(t *testing.T) {
+	scanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{
+		"repo_token: `service_token=" + testGitHubToken + ";backup=fixture-pass`",
+		// Split the synthetic Slack token so push protection does not flag the source literal.
+		"repo_token: `service_token=" + "xoxb-" + "123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx;backup=fixture-pass`",
+	} {
+		if got := scanner.redactMetadata(v); got != strings.Repeat("*", len(v)) {
+			t.Fatalf("inline-code metadata must be fully masked: %q", got)
+		}
 	}
 }

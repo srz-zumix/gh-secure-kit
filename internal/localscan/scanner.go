@@ -149,6 +149,17 @@ func (s *Scanner) redactAuxiliary(v string) string {
 	if ContainsCompletePrivateKey(v) || ContainsCurlCredential(v) || containsContextualSecret(v, true) {
 		return strings.Repeat("*", len(v))
 	}
+	generic := s.builtinPattern(GenericAPIKey)
+	if generic != nil {
+		// Inline-code values can absorb nested credentials, so mask the whole field.
+		// Check against the original text: redacting nested matches first can lower
+		// the enclosing value's entropy and leave the rest of the field visible.
+		for _, span := range contextualValues(v) {
+			if span.inlineCode && s.acceptsGeneric(*generic, span.key, v[span.start:span.end]) {
+				return strings.Repeat("*", len(v))
+			}
+		}
+	}
 	for _, pattern := range s.Patterns {
 		if !pattern.Enabled || pattern.Regex == nil {
 			continue
@@ -160,7 +171,7 @@ func (s *Scanner) redactAuxiliary(v string) string {
 		}
 		v = pattern.Regex.ReplaceAllStringFunc(v, redact)
 	}
-	if p := s.builtinPattern(GenericAPIKey); p != nil {
+	if p := generic; p != nil {
 		spans := contextualValues(v)
 		slices.SortFunc(spans, func(a, b valueSpan) int { return b.start - a.start })
 		for _, span := range spans {
