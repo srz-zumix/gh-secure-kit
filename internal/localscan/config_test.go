@@ -3,6 +3,7 @@ package localscan
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -163,6 +164,118 @@ allowlist:
 	})
 	if len(findings) != 0 {
 		t.Errorf("expected finding to be allowlisted, got %+v", findings)
+	}
+}
+
+func TestLoadGitleaksConfigAndScanCustomRule(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gitleaks.toml")
+	content := `
+title = "fixture rules"
+
+[[rules]]
+id = "fixture_service_token"
+description = "Fixture Service Token"
+regex = '''fixture_token_[A-Z0-9]{12}'''
+keywords = ["fixture_token_"]
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := LoadGitleaksConfig(path)
+	if err != nil {
+		t.Fatalf("LoadGitleaksConfig() error = %v", err)
+	}
+	if len(cfg.Patterns) != 1 || cfg.Patterns[0].ID != "fixture_service_token" ||
+		cfg.Patterns[0].DisplayName != "Fixture Service Token" || cfg.Patterns[0].TokenType != "fixture_service_token" ||
+		cfg.Patterns[0].Regex != `fixture_token_[A-Z0-9]{12}` || len(cfg.Patterns[0].Keywords) != 1 {
+		t.Fatalf("unexpected Gitleaks rule mapping: %+v", cfg.Patterns)
+	}
+
+	scanner, err := BuildScannerWithGitleaks(dir, "", path, true)
+	if err != nil {
+		t.Fatalf("BuildScannerWithGitleaks() error = %v", err)
+	}
+	findings := scanner.ScanFragment(Fragment{
+		FilePath: "fixture.txt",
+		Content:  "token=fixture_token_A1B2C3D4E5F6",
+	})
+	if !slices.ContainsFunc(findings, func(f Finding) bool {
+		return f.PatternID == "fixture_service_token" && f.TokenType == "fixture_service_token" &&
+			f.Secret == "fixture_token_A1B2C3D4E5F6"
+	}) {
+		t.Fatalf("Gitleaks rule did not detect the fixture token: %+v", findings)
+	}
+}
+
+func TestBuildScannerWithGitleaksMergesAfterYAML(t *testing.T) {
+	dir := t.TempDir()
+	yamlPath := filepath.Join(dir, "custom.yml")
+	tomlPath := filepath.Join(dir, "gitleaks.toml")
+	yaml := `patterns:
+  - id: fixture_override
+    regex: 'yaml_token_[A-Z0-9]{8}'
+`
+	toml := `[[rules]]
+id = "fixture_override"
+description = "TOML override"
+regex = 'toml_token_[A-Z0-9]{8}'
+`
+	if err := os.WriteFile(yamlPath, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tomlPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	scanner, err := BuildScannerWithGitleaks(dir, yamlPath, tomlPath, true)
+	if err != nil {
+		t.Fatalf("BuildScannerWithGitleaks() error = %v", err)
+	}
+	if got := scanner.ScanFragment(Fragment{Content: "yaml_token_ABCDEFGH"}); len(got) != 0 {
+		t.Fatalf("YAML rule was not overridden: %+v", got)
+	}
+	if got := scanner.ScanFragment(Fragment{Content: "toml_token_ABCDEFGH"}); !slices.ContainsFunc(got, func(f Finding) bool {
+		return f.PatternID == "fixture_override" && f.Secret == "toml_token_ABCDEFGH"
+	}) {
+		t.Fatalf("expected TOML rule to override YAML rule: %+v", got)
+	}
+}
+
+func TestLoadGitleaksConfigRejectsUnsupportedFields(t *testing.T) {
+	for _, field := range []struct {
+		name, content string
+	}{
+		{"allowlist", `[[rules]]
+id = "fixture"
+regex = "fixture"
+[rules.allowlist]
+regexes = ["fixture"]
+`},
+		{"secretGroup", `[[rules]]
+id = "fixture"
+regex = "fixture"
+secretGroup = 1
+`},
+		{"entropy", `[[rules]]
+id = "fixture"
+regex = "fixture"
+entropy = 3.5
+`},
+		{"extend", `[extend]
+useDefault = true
+`},
+	} {
+		t.Run(field.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "gitleaks.toml")
+			if err := os.WriteFile(path, []byte(field.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadGitleaksConfig(path); err == nil || !strings.Contains(err.Error(), field.name) {
+				t.Fatalf("LoadGitleaksConfig() error = %v, want diagnostic naming %q", err, field.name)
+			}
+		})
 	}
 }
 

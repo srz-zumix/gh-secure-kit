@@ -18,6 +18,11 @@ import (
 // BuildScanner builds a Scanner from configFile, or from the config
 // auto-discovered under searchDir when configFile is empty.
 func BuildScanner(searchDir, configFile string, showSecret bool) (*Scanner, error) {
+	return BuildScannerWithGitleaks(searchDir, configFile, "", showSecret)
+}
+
+// BuildScannerWithGitleaks builds a Scanner from YAML and optional Gitleaks TOML configuration.
+func BuildScannerWithGitleaks(searchDir, configFile, gitleaksConfigFile string, showSecret bool) (*Scanner, error) {
 	if configFile == "" {
 		configFile = DiscoverConfig(searchDir)
 	}
@@ -28,6 +33,18 @@ func BuildScanner(searchDir, configFile string, showSecret bool) (*Scanner, erro
 		cfg, err = LoadConfig(configFile)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load config file %q: %w", configFile, err)
+		}
+	}
+
+	if gitleaksConfigFile != "" {
+		gitleaksConfig, err := LoadGitleaksConfig(gitleaksConfigFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load Gitleaks config file %q: %w", gitleaksConfigFile, err)
+		}
+		if cfg == nil {
+			cfg = gitleaksConfig
+		} else {
+			cfg.Patterns = append(cfg.Patterns, gitleaksConfig.Patterns...)
 		}
 	}
 

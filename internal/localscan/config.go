@@ -1,11 +1,13 @@
 package localscan
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/goccy/go-yaml"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // ConfigFileName is the default configuration file name searched for at the
@@ -58,6 +60,41 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("failed to parse config file %q: %w", path, err)
 	}
 	return &cfg, nil
+}
+
+// LoadGitleaksConfig reads the supported custom-rule subset of a Gitleaks TOML file.
+func LoadGitleaksConfig(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var gitleaks gitleaksConfig
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&gitleaks); err != nil {
+		return nil, fmt.Errorf("failed to parse Gitleaks TOML config file %q: %w", path, err)
+	}
+	cfg := &Config{}
+	for _, rule := range gitleaks.Rules {
+		cfg.Patterns = append(cfg.Patterns, ConfigPattern{
+			ID:          rule.ID,
+			TokenType:   rule.ID,
+			DisplayName: rule.Description,
+			Regex:       rule.Regex,
+			Keywords:    rule.Keywords,
+		})
+	}
+	return cfg, nil
+}
+
+type gitleaksConfig struct {
+	Title string         `toml:"title"`
+	Rules []gitleaksRule `toml:"rules"`
+}
+
+type gitleaksRule struct {
+	ID          string   `toml:"id"`
+	Description string   `toml:"description"`
+	Regex       string   `toml:"regex"`
+	Keywords    []string `toml:"keywords"`
 }
 
 // DiscoverConfig looks for the default config file starting at dir and

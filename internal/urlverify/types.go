@@ -118,6 +118,7 @@ type VerifyOptions struct {
 	Patterns             []string
 	AllPatterns          bool
 	ConfigFile           string
+	GitleaksConfigFile   string
 	ScanOptions          *localscan.ScanOptions
 	CheckRepository      bool
 	ExcludeRepoRegex     string

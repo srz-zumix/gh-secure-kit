@@ -16,25 +16,26 @@ import (
 // NewDanglingCommitsCmd returns the secret-scanning dangling-commits command
 func NewDanglingCommitsCmd() *cobra.Command {
 	var (
-		repo              string
-		prNumbers         []int
-		limit             int
-		local             bool
-		noReflogs         bool
-		noSquashMerge     bool
-		noForcePush       bool
-		noClosed          bool
-		reachabilityCheck string
-		strictErrors      bool
-		noCache           bool
-		clearCache        bool
-		noFetch           bool
-		configFile        string
-		usePatternCfg     bool
-		showSecret        bool
-		downloadDir       string
-		prConcurrency     int
-		scanOptions       localscan.ScanOptions
+		repo               string
+		prNumbers          []int
+		limit              int
+		local              bool
+		noReflogs          bool
+		noSquashMerge      bool
+		noForcePush        bool
+		noClosed           bool
+		reachabilityCheck  string
+		strictErrors       bool
+		noCache            bool
+		clearCache         bool
+		noFetch            bool
+		configFile         string
+		gitleaksConfigFile string
+		usePatternCfg      bool
+		showSecret         bool
+		downloadDir        string
+		prConcurrency      int
+		scanOptions        localscan.ScanOptions
 	)
 	var renderOptions render.RendererOptions
 
@@ -70,7 +71,7 @@ Exits with status 1 if any secret is found.`,
 			if err != nil {
 				return fmt.Errorf("failed to resolve the current directory: %w", err)
 			}
-			scanner, err := localscan.BuildScanner(cwd, configFile, showSecret)
+			scanner, err := localscan.BuildScannerWithGitleaks(cwd, configFile, gitleaksConfigFile, showSecret)
 			if err != nil {
 				return err
 			}
@@ -144,6 +145,7 @@ Exits with status 1 if any secret is found.`,
 	f.BoolVar(&noFetch, "no-fetch", false, "Read the commit contents through the GitHub API instead of fetching the commits into a local git repository")
 	f.IntVar(&prConcurrency, "pr-concurrency", 0, "Maximum number of pull requests inspected concurrently (<=0 uses the default of 4); higher values are faster but risk GitHub secondary rate limits")
 	f.StringVar(&configFile, "config", "", "Path to a local secret scanning config file (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
+	f.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	f.BoolVar(&usePatternCfg, "pattern-config", false, "Filter patterns using the organization's secret scanning pattern configuration")
 	f.BoolVar(&showSecret, "show-secret", false, "Show the full matched secret value instead of a redacted form")
 	f.StringVar(&downloadDir, "download-dir", "", "Directory to write the files that contain a detected secret to, as <dir>/<commit>/<path>")

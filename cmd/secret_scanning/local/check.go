@@ -19,25 +19,26 @@ import (
 // NewCheckCmd returns the secret-scanning local check command
 func NewCheckCmd() *cobra.Command {
 	var (
-		unpushed      bool
-		staged        bool
-		uncommitted   bool
-		revRange      string
-		rev           string
-		remote        string
-		noAPI         bool
-		noGit         bool
-		path          string
-		configFile    string
-		usePatternCfg bool
-		owner         string
-		repo          string
-		showSecret    bool
-		verify        bool
-		verifyHosts   []string
-		exclude       []string
-		maxCommits    int
-		scanOptions   localscan.ScanOptions
+		unpushed           bool
+		staged             bool
+		uncommitted        bool
+		revRange           string
+		rev                string
+		remote             string
+		noAPI              bool
+		noGit              bool
+		path               string
+		configFile         string
+		gitleaksConfigFile string
+		usePatternCfg      bool
+		owner              string
+		repo               string
+		showSecret         bool
+		verify             bool
+		verifyHosts        []string
+		exclude            []string
+		maxCommits         int
+		scanOptions        localscan.ScanOptions
 	)
 	var renderOptions render.RendererOptions
 
@@ -131,7 +132,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 				source = localscan.NewGitSource(target)
 			}
 
-			scanner, err := localscan.BuildScanner(absPath, configFile, showSecret)
+			scanner, err := localscan.BuildScannerWithGitleaks(absPath, configFile, gitleaksConfigFile, showSecret)
 			if err != nil {
 				return err
 			}
@@ -191,6 +192,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 	f.StringVarP(&path, "path", "C", ".", "The repository or directory path to scan")
 	f.StringVar(&configFile, "config", "", "Path to a local secret scanning config file (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
+	f.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	f.BoolVar(&usePatternCfg, "pattern-config", false, "Filter patterns using the organization's secret scanning pattern configuration")
 	f.StringVarP(&owner, "owner", "o", "", "The organization name, used with --pattern-config")
 	f.StringVarP(&repo, "repo", "R", "", "The [HOST/]OWNER/REPO repository, used with --pattern-config and to read commits through the GitHub API")

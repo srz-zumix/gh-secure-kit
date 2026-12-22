@@ -583,7 +583,8 @@ provider checks.
 YAML configuration file. It is auto-discovered as
 `.gh-secure-kit-secret-scanning.yml` in the scanned directory (the current
 directory for `copilot`, `actions`, `dangling-commits`, and `verify`), or
-specified explicitly with `--config`.
+specified explicitly with `--config`. Gitleaks TOML is never auto-discovered;
+pass `--gitleaks-config PATH` to opt in.
 
 ```yaml
 patterns:
@@ -624,3 +625,32 @@ values containing any listed literal, case-insensitively.
 - `stopwords`: literal substrings checked against the whole line containing the match
 
 Independently of the configuration, a few well-known dummy credentials are always suppressed by exact value: the AWS documentation sample access keys (for example `AKIAIOSFODNN7EXAMPLE`) and the placeholder GitHub token `ghp_invalidinvalidinvalidinvalidinvalid00` used by coding agents. Similar-looking values are still reported. <!-- gitleaks:allow (documented placeholder token) -->
+
+### Opt in to Gitleaks TOML custom rules
+
+The explicit `--gitleaks-config` option accepts a limited TOML subset:
+
+```toml
+title = "Fixture custom rules"
+
+[[rules]]
+id = "fixture_service_token"
+description = "Fixture Service Token"
+regex = '''fixture_token_[A-Z0-9]{12}'''
+keywords = ["fixture_token_"]
+```
+
+Only the optional top-level `title` and `[[rules]]` fields `id`, `description`,
+`regex`, and `keywords` are supported. `description` becomes the displayed
+name, and the rule ID is also used as its token type. TOML rules are merged
+after YAML rules and built-ins, so a duplicate TOML ID overrides either one.
+YAML auto-discovery still happens when `--config` is omitted, and its allowlist
+continues to apply when both files are used. Gitleaks built-in rules are not
+loaded.
+
+Other fields are rejected with an error naming the unsupported item. This
+includes `allowlist` and `allowlists` (global or per-rule), `secretGroup`,
+`entropy`, `[extend]`/`useDefault`, and rule options such as `path`, `tags`, and
+`stopwords`. Regular expressions use Go's RE2 syntax, so Gitleaks-specific
+syntax or matching behavior may differ. This is not exact Gitleaks scan
+compatibility. `.gitleaksignore` and Gitleaks baseline files are not supported.
