@@ -34,13 +34,16 @@ type Fragment struct {
 	literalBase64  bool
 	// structuredLiteral marks parsed JSON/YAML scalars, whose values are not shell expressions.
 	structuredLiteral bool
-	blockPosition     func(int) (int, int)
-	blockShift        int
-	blockValue        bool
-	curlSpans         []valueSpan
-	curlPrepared      bool
-	curlValue         string
-	credentialKey     string
+	// scalarStart is the offset of the decoded scalar in Content; quotes
+	// before it are synthetic serialization, not shell quoting.
+	scalarStart   int
+	blockPosition func(int) (int, int)
+	blockShift    int
+	blockValue    bool
+	curlSpans     []valueSpan
+	curlPrepared  bool
+	curlValue     string
+	credentialKey string
 	// genericExemptKey excludes generic findings whose assignment key matches exactly.
 	genericExemptKey string
 	issues           *contentIssues
