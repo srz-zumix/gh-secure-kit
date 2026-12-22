@@ -1,6 +1,9 @@
 package localscan
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 func TestInlineCodeAssignmentReviewCases(t *testing.T) {
 	cases := []struct {
@@ -25,5 +28,42 @@ func TestInlineCodeAssignmentReviewCases(t *testing.T) {
 				t.Fatalf("%q: got %q, want %q", c.content, got, c.want)
 			}
 		}
+	}
+}
+
+func TestInlineCodeGenericFindingReviewCases(t *testing.T) {
+	scanner, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{
+		"service_secret: `printf;token=Ab2`",
+		"repo_token: `user=H6p4Qr9,password=abcd`",
+	} {
+		got := scanner.ScanFragment(Fragment{Content: content})
+		if len(got) != 1 || got[0].Match != "[REDACTED]" || got[0].Secret != "[REDACTED]" {
+			t.Fatalf("%q: inline-code finding must be fully redacted", content)
+		}
+	}
+	if got := scanner.ScanFragment(Fragment{Content: "admin_password: `$SERVICE_PASSWORD_V2`"}); len(got) != 0 {
+		t.Fatalf("environment reference reported: %d findings", len(got))
+	}
+	for _, path := range []string{"note.json", "note.yaml"} {
+		content := `{"note":"Password: ` + "`fixture-pass`" + `"}`
+		if path == "note.yaml" {
+			content = "note: \"Password: `fixture-pass`\"\n"
+		}
+		got, _, _ := scanner.ScanContentWithDetail(Fragment{FilePath: path, Content: content}, nil)
+		if len(got) != 1 {
+			t.Fatalf("%s: got %d findings, want 1", path, len(got))
+		}
+	}
+	allow, err := NewScanner(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow.Allowlist.Regexes = append(allow.Allowlist.Regexes, regexp.MustCompile(`^token=`))
+	if got := allow.ScanFragment(Fragment{Content: "repo_token: `token=z5M2b7K4q9S3x6T8`"}); len(got) != 1 { // gitleaks:allow (synthetic test fixture)
+		t.Fatalf("allowlisted outer value hid the nested token: %d findings", len(got))
 	}
 }

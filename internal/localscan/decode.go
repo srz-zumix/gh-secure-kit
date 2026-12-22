@@ -208,6 +208,7 @@ func (s *contentScan) json(frag Fragment, text string, depth int) bool {
 		}
 		child := frag
 		child.Line, child.Content = line, str.Value
+		child.scalarStart = jsonStringPrefix(str)
 		child.columnOffset = -1
 		child.structuredLiteral = credentialKey(str.key)
 		if child.sourceLine == "" && str.offset >= 0 && str.offset <= len(text) {
@@ -306,7 +307,7 @@ func (s *contentScan) value(frag Fragment, value, key string, depth int) {
 			if decoded := decodeBase64Text(value); decoded != "" && s.take(len(decoded)) {
 				child := frag
 				child.DecodePath = decodeStep(frag.DecodePath, "base64")
-				child.Content = keyedValue(key, decoded)
+				child.Content, child.scalarStart = keyedValue(key, decoded), keyedValueStart(key, decoded)
 				child.columnOffset = -1
 				before := len(s.results)
 				s.value(child, decoded, key, depth+1)
@@ -319,10 +320,10 @@ func (s *contentScan) value(frag Fragment, value, key string, depth int) {
 		if decoded := unescapeLayer(value); decoded != value && (!frag.literalBase64 || !keyedCredential) {
 			child := frag
 			child.DecodePath = decodeStep(frag.DecodePath, "escape")
-			child.Content = decoded
+			child.Content, child.scalarStart = decoded, 0
 			child.columnOffset = -1
 			if key != "" {
-				child.Content = `"` + key + `": "` + decoded + `"`
+				child.Content, child.scalarStart = `"`+key+`": "`+decoded+`"`, len(key)+len(`"": "`)
 			}
 			if frag.blockPosition != nil {
 				child.blockPosition = unescapedBlockPosition(frag.blockPosition, value)
@@ -403,7 +404,7 @@ func (s *contentScan) rawSelectedFragments(frag Fragment, scan func(Fragment, in
 		if start < end {
 			child := frag
 			child.BaseLine = start + baseLine
-			child.Content = strings.Join(lines[start:end], "")
+			child.Content, child.scalarStart = strings.Join(lines[start:end], ""), 0
 			child.curlPrepared = true
 			for _, span := range curlSpans {
 				if span.start >= offsets[start] && span.end <= offsets[end] {
@@ -439,6 +440,7 @@ func (s *contentScan) rawWithGoContext(frag Fragment, excludesGoExpression func(
 			child := frag
 			child.curlSpans, child.curlPrepared = nil, false
 			child.Content, child.Line, child.DecodePath = keyedValue(span.key, decoded), fragmentLine(frag, line), "base64"
+			child.scalarStart = keyedValueStart(span.key, decoded)
 			child.sourceColumn, child.columnOffset = span.start-lineStartAt(frag.Content, span.start)+1, -1
 			before := len(s.results)
 			s.value(child, decoded, span.key, 1)

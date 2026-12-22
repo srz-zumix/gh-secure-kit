@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -404,7 +405,8 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			goContext := newGoSourceContext(frag.FilePath, stringContent)
 			excludesGoExpression = goContext.excludes
 		}
-		spans := querySpans
+		// Clone so sorting below cannot reorder querySpans through a shared backing array.
+		spans := slices.Clone(querySpans)
 		if frag.credentialKey != "" {
 			value := strings.TrimSpace(stringContent)
 			if value != "" && len(querySpans) == 0 {
@@ -412,7 +414,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				spans = []valueSpan{{start: start, end: start + len(value), key: frag.credentialKey}}
 			}
 		} else {
-			spans = append(spans, contextualAssignments(stringContent, urlSpans)...)
+			spans = append(spans, contextualAssignments(stringContent, urlSpans, frag.scalarStart)...)
 		}
 		// Accept generic inline-code values first so assignments nested in them collapse into one finding.
 		slices.SortStableFunc(spans, func(a, b valueSpan) int {
@@ -426,10 +428,12 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 		})
 		var acceptedInline []valueSpan
 		for _, span := range spans {
-			if !span.inlineCode && slices.ContainsFunc(acceptedInline, func(o valueSpan) bool {
-				return o.start <= span.start && span.end <= o.end
-			}) {
-				continue
+			// acceptedInline is ordered and non-overlapping, so binary search finds the only candidate.
+			if !span.inlineCode {
+				i := sort.Search(len(acceptedInline), func(i int) bool { return acceptedInline[i].end >= span.end })
+				if i < len(acceptedInline) && acceptedInline[i].start <= span.start {
+					continue
+				}
 			}
 			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
 				continue
@@ -458,13 +462,14 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				(curl != nil && overlapsValue(curlSpans, span.start, span.end)) {
 				continue
 			}
-			if span.inlineCode {
-				acceptedInline = append(acceptedInline, span)
-			}
 			line, column := fragmentLine(frag, strings.Count(stringContent[:span.start], "\n")+1), span.start-lineStartAt(stringContent, span.start)
 			if f, ok := s.makeFinding(*generic, frag, value, lineAt(stringContent, span.start), line, column); ok {
-				if !s.ShowSecret && credentialKey(span.key) {
+				// Inline-code values can absorb nested credentials, so mask them fully.
+				if !s.ShowSecret && (credentialKey(span.key) || span.inlineCode) {
 					f.Match, f.Secret = "[REDACTED]", "[REDACTED]"
+				}
+				if span.inlineCode {
+					acceptedInline = append(acceptedInline, span)
 				}
 				f.startOffset, f.endOffset = span.start, span.end
 				f.urlQueryValue = span.query

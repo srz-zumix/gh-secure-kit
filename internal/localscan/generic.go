@@ -53,6 +53,14 @@ func keyedValue(key, value string) string {
 	return value
 }
 
+// keyedValueStart returns the offset of value within keyedValue(key, value).
+func keyedValueStart(key, value string) int {
+	if wrapped := keyedValue(key, value); wrapped != value {
+		return len(key) + len(`"": "`)
+	}
+	return 0
+}
+
 // ContainsGenericSecret also covers contextual secrets in copied report input.
 func ContainsGenericSecret(text string) bool {
 	return containsContextualSecret(text, false)
@@ -81,10 +89,11 @@ func containsContextualSecret(text string, keyedOnly bool) bool {
 
 func contextualValues(content string) []valueSpan {
 	urls, values := urlQueryValues(content)
-	return append(values, contextualAssignments(content, urls)...)
+	return append(values, contextualAssignments(content, urls, 0)...)
 }
 
-func contextualAssignments(content string, urls []valueSpan) []valueSpan {
+// scalarStart skips synthetic serialization quotes that precede a decoded scalar.
+func contextualAssignments(content string, urls []valueSpan, scalarStart int) []valueSpan {
 	// Compile the context regexes only against content with a candidate keyword.
 	if !containsAnyKeyword(content, genericKeywords) {
 		return nil
@@ -95,15 +104,17 @@ func contextualAssignments(content string, urls []valueSpan) []valueSpan {
 	}
 	var inlineCode, suppress []valueSpan
 	if strings.Contains(content, "`") {
-		quotes := quoteTracker{content: content}
+		scalarStart = min(max(scalarStart, 0), len(content))
+		quotes := quoteTracker{content: content[scalarStart:]}
 		for _, m := range inlineCodeAssignment.FindAllStringSubmatchIndex(content, -1) {
 			key := content[m[2]:m[3]]
 			credential := credentialKey(key)
-			if !credential && !genericName(key, content[m[4]:m[5]]) {
+			// Generic keys lack literalCredential, so drop environment references here.
+			if !credential && (!genericName(key, content[m[4]:m[5]]) || dynamicCredential.MatchString(content[m[4]:m[5]])) {
 				continue
 			}
 			// Check quote state at the opening backtick so quoted keys still count.
-			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || quotes.inside(m[4]-1) {
+			if inURL(m[2]) || !assignmentKeyBoundary(content, m[2]) || m[4]-1 >= scalarStart && quotes.inside(m[4]-1-scalarStart) {
 				continue
 			}
 			span := valueSpan{start: m[4], end: m[5], key: key, inlineCode: !credential}

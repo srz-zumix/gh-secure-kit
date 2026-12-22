@@ -68,7 +68,7 @@ func (s *contentScan) yaml(frag Fragment, text string) string {
 	scanDocument := func(end int) {
 		doc := text[start:end]
 		child := frag
-		child.BaseLine, child.Content = base, doc
+		child.BaseLine, child.Content, child.scalarStart = base, doc, 0
 		if !s.yamlDocument(child) {
 			frag.issues.malformedYAML = true
 			status = StructuredMalformed
@@ -196,7 +196,7 @@ func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, 
 			child.sourceColumn = node.Column
 		}
 		value := node.Value
-		child.Content = keyedValue(key, value)
+		child.Content, child.scalarStart = keyedValue(key, value), keyedValueStart(key, value)
 		if source != nil && frag.Line == 0 && node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 			child.blockPosition = yamlBlockPosition(node, source, frag.BaseLine)
 			child.blockValue = child.blockPosition != nil
@@ -229,7 +229,7 @@ func (s *contentScan) yamlNode(frag Fragment, node *yaml.Node, source []string, 
 					return
 				}
 			}
-			child.Content = keyedValue(key, value)
+			child.Content, child.scalarStart = keyedValue(key, value), keyedValueStart(key, value)
 		}
 		s.value(child, value, key, depth)
 	}
