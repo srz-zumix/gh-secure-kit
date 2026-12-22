@@ -166,6 +166,10 @@ func (s *Scanner) redactAuxiliary(v string) string {
 		for _, span := range spans {
 			value := v[span.start:span.end]
 			if s.acceptsGeneric(*p, span.key, value) {
+				// Inline-code values can absorb nested credentials, so mask the whole field.
+				if span.inlineCode {
+					return strings.Repeat("*", len(v))
+				}
 				v = v[:span.start] + redact(value) + v[span.end:]
 			}
 		}
