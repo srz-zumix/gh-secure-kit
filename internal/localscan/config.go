@@ -2,9 +2,11 @@ package localscan
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
@@ -70,6 +72,14 @@ func LoadGitleaksConfig(path string) (*Config, error) {
 	}
 	var gitleaks gitleaksConfig
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&gitleaks); err != nil {
+		var strictErr *toml.StrictMissingError
+		if errors.As(err, &strictErr) {
+			fields := make([]string, 0, len(strictErr.Errors))
+			for _, decodeErr := range strictErr.Errors {
+				fields = append(fields, strings.Join(decodeErr.Key(), "."))
+			}
+			return nil, fmt.Errorf("failed to parse Gitleaks TOML config file %q: unsupported field(s): %s", path, strings.Join(fields, ", "))
+		}
 		return nil, fmt.Errorf("failed to parse Gitleaks TOML config file %q: %w", path, err)
 	}
 	cfg := &Config{}

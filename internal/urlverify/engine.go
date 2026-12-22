@@ -269,7 +269,7 @@ func validateNormalize(mode string) error {
 func buildScanner(opts VerifyOptions) (*localscan.Scanner, error) {
 	scanner, err := localscan.BuildScannerWithGitleaks(".", opts.ConfigFile, opts.GitleaksConfigFile, true)
 	if err != nil {
-		return nil, fmt.Errorf("could not load secret scanning patterns or allowlist from configuration")
+		return nil, fmt.Errorf("could not load secret scanning patterns or allowlist from configuration: %w", err)
 	}
 	selected := opts.Patterns
 	if len(selected) != 0 {
