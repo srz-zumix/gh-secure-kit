@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -148,6 +149,17 @@ func (s *Scanner) redactAuxiliary(v string) string {
 	if ContainsCompletePrivateKey(v) || ContainsCurlCredential(v) || containsContextualSecret(v, true) {
 		return strings.Repeat("*", len(v))
 	}
+	generic := s.builtinPattern(GenericAPIKey)
+	if generic != nil {
+		// Inline-code values can absorb nested credentials, so mask the whole field.
+		// Check against the original text: redacting nested matches first can lower
+		// the enclosing value's entropy and leave the rest of the field visible.
+		for _, span := range contextualValues(v) {
+			if span.inlineCode && s.acceptsGeneric(*generic, span.key, v[span.start:span.end]) {
+				return strings.Repeat("*", len(v))
+			}
+		}
+	}
 	for _, pattern := range s.Patterns {
 		if !pattern.Enabled || pattern.Regex == nil {
 			continue
@@ -159,12 +171,16 @@ func (s *Scanner) redactAuxiliary(v string) string {
 		}
 		v = pattern.Regex.ReplaceAllStringFunc(v, redact)
 	}
-	if p := s.builtinPattern(GenericAPIKey); p != nil {
+	if p := generic; p != nil {
 		spans := contextualValues(v)
 		slices.SortFunc(spans, func(a, b valueSpan) int { return b.start - a.start })
 		for _, span := range spans {
 			value := v[span.start:span.end]
 			if s.acceptsGeneric(*p, span.key, value) {
+				// Inline-code values can absorb nested credentials, so mask the whole field.
+				if span.inlineCode {
+					return strings.Repeat("*", len(v))
+				}
 				v = v[:span.start] + redact(value) + v[span.end:]
 			}
 		}
@@ -404,7 +420,8 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			goContext := newGoSourceContext(frag.FilePath, stringContent)
 			excludesGoExpression = goContext.excludes
 		}
-		spans := querySpans
+		// Clone so sorting below cannot reorder querySpans through a shared backing array.
+		spans := slices.Clone(querySpans)
 		if frag.credentialKey != "" {
 			value := strings.TrimSpace(stringContent)
 			if value != "" && len(querySpans) == 0 {
@@ -412,9 +429,27 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				spans = []valueSpan{{start: start, end: start + len(value), key: frag.credentialKey}}
 			}
 		} else {
-			spans = append(spans, contextualAssignments(stringContent, urlSpans)...)
+			spans = append(spans, contextualAssignments(stringContent, urlSpans, frag.scalarStart)...)
 		}
+		// Accept generic inline-code values first so assignments nested in them collapse into one finding.
+		slices.SortStableFunc(spans, func(a, b valueSpan) int {
+			if a.inlineCode == b.inlineCode {
+				return 0
+			}
+			if a.inlineCode {
+				return -1
+			}
+			return 1
+		})
+		var acceptedInline []valueSpan
 		for _, span := range spans {
+			// acceptedInline is ordered and non-overlapping, so binary search finds the only candidate.
+			if !span.inlineCode {
+				i := sort.Search(len(acceptedInline), func(i int) bool { return acceptedInline[i].end >= span.end })
+				if i < len(acceptedInline) && acceptedInline[i].start <= span.start {
+					continue
+				}
+			}
 			if frag.genericExemptKey != "" && span.key == frag.genericExemptKey {
 				continue
 			}
@@ -444,8 +479,12 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 			}
 			line, column := fragmentLine(frag, strings.Count(stringContent[:span.start], "\n")+1), span.start-lineStartAt(stringContent, span.start)
 			if f, ok := s.makeFinding(*generic, frag, value, lineAt(stringContent, span.start), line, column); ok {
-				if !s.ShowSecret && credentialKey(span.key) {
+				// Inline-code values can absorb nested credentials, so mask them fully.
+				if !s.ShowSecret && (credentialKey(span.key) || span.inlineCode) {
 					f.Match, f.Secret = "[REDACTED]", "[REDACTED]"
+				}
+				if span.inlineCode {
+					acceptedInline = append(acceptedInline, span)
 				}
 				f.startOffset, f.endOffset = span.start, span.end
 				f.urlQueryValue = span.query
