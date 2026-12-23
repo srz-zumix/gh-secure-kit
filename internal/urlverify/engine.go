@@ -269,7 +269,21 @@ func validateNormalize(mode string) error {
 func buildScanner(opts VerifyOptions) (*localscan.Scanner, error) {
 	scanner, err := localscan.BuildScannerWithGitleaks(".", opts.ConfigFile, opts.GitleaksConfigFile, true)
 	if err != nil {
-		return nil, fmt.Errorf("could not load secret scanning patterns or allowlist from configuration: %w", err)
+		var unsupported *localscan.UnsupportedGitleaksFieldsError
+		if errors.As(err, &unsupported) {
+			var fields []string
+			for _, field := range unsupported.Fields {
+				switch field {
+				case "extend", "rules.allowlist", "rules.secretGroup", "rules.entropy":
+					fields = append(fields, field)
+				}
+			}
+			if len(fields) > 0 {
+				return nil, fmt.Errorf("unsupported Gitleaks configuration field(s): %s", strings.Join(fields, ", "))
+			}
+			return nil, fmt.Errorf("unsupported Gitleaks configuration field(s)")
+		}
+		return nil, fmt.Errorf("could not load secret scanning patterns or allowlist from configuration")
 	}
 	selected := opts.Patterns
 	if len(selected) != 0 {

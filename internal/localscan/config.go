@@ -51,6 +51,16 @@ type ConfigPathRegex struct {
 	Regex string `yaml:"regex"`
 }
 
+// UnsupportedGitleaksFieldsError reports fields unsupported by the TOML loader.
+type UnsupportedGitleaksFieldsError struct {
+	Path   string
+	Fields []string
+}
+
+func (e *UnsupportedGitleaksFieldsError) Error() string {
+	return fmt.Sprintf("failed to parse Gitleaks TOML config file %q: unsupported field(s): %s", e.Path, strings.Join(e.Fields, ", "))
+}
+
 // LoadConfig reads and parses a configuration file at the given path.
 func LoadConfig(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
@@ -78,7 +88,7 @@ func LoadGitleaksConfig(path string) (*Config, error) {
 			for _, decodeErr := range strictErr.Errors {
 				fields = append(fields, strings.Join(decodeErr.Key(), "."))
 			}
-			return nil, fmt.Errorf("failed to parse Gitleaks TOML config file %q: unsupported field(s): %s", path, strings.Join(fields, ", "))
+			return nil, &UnsupportedGitleaksFieldsError{Path: path, Fields: fields}
 		}
 		return nil, fmt.Errorf("failed to parse Gitleaks TOML config file %q: %w", path, err)
 	}

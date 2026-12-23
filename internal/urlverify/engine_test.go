@@ -77,6 +77,46 @@ func engineForTest(api GitHubAPI) *Engine {
 	}
 }
 
+func TestScannerConfigurationErrorsDoNotExposeValues(t *testing.T) {
+	const privateValue = "private-fixture-value"
+	tests := []struct {
+		name, content, want string
+		toml                bool
+	}{
+		{"yaml regex", "allowlist:\n  regexes:\n    - '(" + privateValue + "'\n", "could not load secret scanning patterns or allowlist from configuration", false},
+		{"yaml syntax", "patterns: [" + privateValue + "\n", "could not load secret scanning patterns or allowlist from configuration", false},
+		{"toml regex", "[[rules]]\nid = 'fixture'\nregex = '(" + privateValue + "'\n", "could not load secret scanning patterns or allowlist from configuration", true},
+		{"toml syntax", "title = '" + privateValue + "\n", "could not load secret scanning patterns or allowlist from configuration", true},
+		{"unknown toml field", "'" + privateValue + "' = true\n", "unsupported Gitleaks configuration field(s)", true},
+		{"toml secret group", "[[rules]]\nid = 'fixture'\nregex = 'fixture'\nsecretGroup = 1\n", "unsupported Gitleaks configuration field(s): rules.secretGroup", true},
+		{"toml entropy", "[[rules]]\nid = 'fixture'\nregex = 'fixture'\nentropy = 3.5\n", "unsupported Gitleaks configuration field(s): rules.entropy", true},
+		{"toml allowlist", "[[rules]]\nid = 'fixture'\nregex = 'fixture'\n[rules.allowlist]\nregexes = ['fixture']\n", "unsupported Gitleaks configuration field(s): rules.allowlist", true},
+		{"toml extend", "[extend]\nuseDefault = true\n", "unsupported Gitleaks configuration field(s): extend", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), privateValue)
+			if err := os.WriteFile(path, []byte(tt.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			opts := VerifyOptions{MaxConcurrency: 1, OutputFormat: "json", FingerprintMethod: FingerprintNone}
+			if tt.toml {
+				opts.GitleaksConfigFile = path
+			} else {
+				opts.ConfigFile = path
+			}
+			err := ValidateOptions(opts, []string{"https://example.invalid"}, "", "")
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("ValidateOptions() error = %v, want %q", err, tt.want)
+			}
+			result := NewEngine().Run(context.Background(), nil, opts)
+			if result.ExitCode != 2 || len(result.Errors) != 1 || result.Errors[0].Error != tt.want {
+				t.Fatalf("Run() = %+v, want configuration error %q", result, tt.want)
+			}
+		})
+	}
+}
+
 func TestEngineRepositoryCheckIsIndependentAndCachedPerRun(t *testing.T) {
 	api := &fakeGitHubAPI{
 		content:        []byte("ordinary content"),
