@@ -16,12 +16,13 @@ import (
 // NewActionsCmd returns the secret-scanning actions command.
 func NewActionsCmd() *cobra.Command {
 	var (
-		repo          string
-		configFile    string
-		showSecret    bool
-		runInputs     []string
-		opts          localscan.ActionsScanOptions
-		renderOptions render.RendererOptions
+		repo               string
+		configFile         string
+		gitleaksConfigFile string
+		showSecret         bool
+		runInputs          []string
+		opts               localscan.ActionsScanOptions
+		renderOptions      render.RendererOptions
 	)
 	cmd := &cobra.Command{
 		Use:   "actions",
@@ -67,7 +68,7 @@ Exits with status 1 if any secret is found, 130 if interrupted without findings.
 			if err != nil {
 				return fmt.Errorf("failed to parse repository: %w", err)
 			}
-			scanner, err := localscan.BuildScanner(".", configFile, showSecret)
+			scanner, err := localscan.BuildScannerWithGitleaks(".", configFile, gitleaksConfigFile, showSecret)
 			if err != nil {
 				return fmt.Errorf("failed to configure secret scanning: %w", err)
 			}
@@ -113,6 +114,7 @@ Exits with status 1 if any secret is found, 130 if interrupted without findings.
 	f.IntVar(&opts.MaxJobsPerHour, "max-jobs-per-hour", 1000, "Maximum job log acquisition starts per rolling hour in this process (0: unlimited)")
 	f.BoolVar(&opts.LocationURL, "location-url", false, "Download run log archives on findings to link to verified step lines")
 	f.StringVar(&configFile, "config", "", "Path to local secret scanning config (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
+	f.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	f.BoolVar(&showSecret, "show-secret", false, "Show full matched secrets instead of redacted values")
 	cmd.MarkFlagsMutuallyExclusive("run", "runs-per-workflow")
 	cmdflags.AddRendererFormatFlags(cmd, &renderOptions)

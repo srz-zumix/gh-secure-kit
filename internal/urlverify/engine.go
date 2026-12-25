@@ -266,9 +266,49 @@ func validateNormalize(mode string) error {
 	return nil
 }
 
+// knownGitleaksFields lists documented Gitleaks TOML fields that may be named
+// in diagnostics. Arbitrary user-defined keys are never echoed back.
+var knownGitleaksFields = []string{
+	"extend",
+	"allowlist",
+	"allowlists",
+	"rules.allowlist",
+	"rules.allowlists",
+	"rules.secretGroup",
+	"rules.entropy",
+	"rules.path",
+	"rules.tags",
+	"rules.stopwords",
+}
+
+func knownUnsupportedGitleaksFields(unsupported []string) []string {
+	var fields []string
+	seen := make(map[string]bool)
+	for _, field := range unsupported {
+		for _, known := range knownGitleaksFields {
+			if field == known || strings.HasPrefix(field, known+".") {
+				if !seen[known] {
+					seen[known] = true
+					fields = append(fields, known)
+				}
+				break
+			}
+		}
+	}
+	return fields
+}
+
 func buildScanner(opts VerifyOptions) (*localscan.Scanner, error) {
-	scanner, err := localscan.BuildScanner(".", opts.ConfigFile, true)
+	scanner, err := localscan.BuildScannerWithGitleaks(".", opts.ConfigFile, opts.GitleaksConfigFile, true)
 	if err != nil {
+		var unsupported *localscan.UnsupportedGitleaksFieldsError
+		if errors.As(err, &unsupported) {
+			fields := knownUnsupportedGitleaksFields(unsupported.Fields)
+			if len(fields) > 0 {
+				return nil, fmt.Errorf("unsupported Gitleaks configuration field(s): %s", strings.Join(fields, ", "))
+			}
+			return nil, fmt.Errorf("unsupported Gitleaks configuration field(s)")
+		}
 		return nil, fmt.Errorf("could not load secret scanning patterns or allowlist from configuration")
 	}
 	selected := opts.Patterns

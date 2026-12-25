@@ -12,10 +12,11 @@ import (
 // NewPatternsCmd returns the secret-scanning local patterns command
 func NewPatternsCmd() *cobra.Command {
 	var (
-		configFile    string
-		usePatternCfg bool
-		owner         string
-		repo          string
+		configFile         string
+		gitleaksConfigFile string
+		usePatternCfg      bool
+		owner              string
+		repo               string
 	)
 	var renderOptions render.RendererOptions
 
@@ -25,7 +26,7 @@ func NewPatternsCmd() *cobra.Command {
 		Long:  "List the built-in and user-defined secret scanning patterns used by 'secret-scanning local check', including whether each is enabled.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			scanner, err := localscan.BuildScanner(".", configFile, false)
+			scanner, err := localscan.BuildScannerWithGitleaks(".", configFile, gitleaksConfigFile, false)
 			if err != nil {
 				return err
 			}
@@ -43,6 +44,7 @@ func NewPatternsCmd() *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&configFile, "config", "", "Path to a local secret scanning config file (default: auto-discover .gh-secure-kit-secret-scanning.yml)")
+	f.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	f.BoolVar(&usePatternCfg, "pattern-config", false, "Filter patterns using the organization's secret scanning pattern configuration")
 	f.StringVarP(&owner, "owner", "o", "", "The organization name, used with --pattern-config")
 	f.StringVarP(&repo, "repo", "R", "", "The [HOST/]OWNER/REPO repository, used with --pattern-config")

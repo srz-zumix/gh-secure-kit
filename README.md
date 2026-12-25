@@ -1740,6 +1740,7 @@ gh secure-kit secret-scanning verify \
 | `--fingerprint-normalize` | | `"v1"` | Normalize values; `none` uses legacy |
 | `--format` | | `"table"` | Output: `table`, `json`, `jsonl`, `markdown`, or `md` |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--input` | | `""` | JSON array or JSONL; exclusive with `--url` |
 | `--max-concurrency` | | `4` | Limit concurrent records and checks |
 | `--no-generic` | | `false` | Disable `generic_api_key` |
@@ -2001,6 +2002,7 @@ jobs:
 | `--allow-in-progress` | | `false` | Allow unfinished explicit runs |
 | `--config` | | Auto-discover | Local scanner configuration path |
 | `--format` | | `""` | Format: json/markdown/md; default: text |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--job` | | All jobs | Job ID or exact name; repeatable |
 | `--jq` | `-q` | None | Filter JSON with a jq expression |
 | `--location-url` | | `false` | Add verified step-line links on findings |
@@ -2053,6 +2055,7 @@ reported only on added lines. Changed key containers are whole-file findings.
 | `--download-dir` | | `""` | Directory to write the files that contain a detected secret to, as `<dir>/<commit>/<path>` |
 | `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--limit` | | `-1` | Maximum number of closed pull requests to inspect, or `-1` for no limit (ignored with `--pr`) |
 | `--local` | | `false` | Scan the commits that no local ref reaches but that still exist on the remote, instead of inspecting pull requests |
@@ -2145,6 +2148,7 @@ and patterns.
 | `--exclude` | | `[]` | Exclude statuses {active\|inactive\|unknown\|unsupported} from output and exit status; comma-separated or repeated; requires `--verify` |
 | `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--max-commits` | | `1000` | Maximum number of commits to scan for `--unpushed` and `--rev-range` |
 | `--no-api` | | `false` | Disable API fallback for commits and files |
@@ -2376,6 +2380,7 @@ gh secure-kit secret-scanning local copilot --path "$HOME/Library/Application Su
 | `--exclude` | | `[]` | Exclude statuses {active\|inactive\|unknown\|unsupported} from output and exit status; comma-separated or repeated; requires `--verify` |
 | `--format` | | `""` | Format: json/markdown/md; default: text |
 | `--generic-entropy` | | `3.5` (`3.0` for hex) | Minimum generic key entropy |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--no-generic` | | `false` | Disable `generic_api_key` |
 | `--path` | | `[]` | Directory or file to scan instead of the default locations (can be repeated; cannot be combined with `--source`) |
@@ -2412,6 +2417,7 @@ gh secure-kit secret-scanning local patterns --owner my-org --pattern-config
 | ------ | ------- | --------- | ------------- |
 | `--config` | | `""` | Path to a local secret scanning config file (default: auto-discover `.gh-secure-kit-secret-scanning.yml`) |
 | `--format` | | `""` | Format: json/markdown/md; default: text |
+| `--gitleaks-config` | | `""` | Explicit Gitleaks TOML file; supports custom rules only |
 | `--jq` | `-q` | | Filter JSON output using a jq expression |
 | `--owner` | `-o` | `""` | The organization name, used with `--pattern-config` |
 | `--pattern-config` | | `false` | Filter patterns using the organization's secret scanning pattern configuration |
@@ -2749,7 +2755,8 @@ do not perform provider checks.
 YAML configuration file. It is auto-discovered as
 `.gh-secure-kit-secret-scanning.yml` in the scanned directory (the current
 directory for `copilot`, `actions`, `dangling-commits`, and `verify`), or
-specified explicitly with `--config`.
+specified explicitly with `--config`. Gitleaks TOML is never auto-discovered;
+opt in by passing `--gitleaks-config PATH`.
 
 ```yaml
 patterns:
@@ -2802,6 +2809,42 @@ also determines the starting column; a group named `secret` takes precedence.
 | `stopwords` | Matched line | Literal substrings; the whole line containing the match is checked |
 
 Independently of the configuration, a few well-known dummy credentials are always suppressed by exact value: the AWS documentation sample access keys (for example `AKIAIOSFODNN7EXAMPLE`) and the placeholder GitHub token `ghp_invalidinvalidinvalidinvalidinvalid00` used by coding agents. Similar-looking values are still reported.
+
+### Opt in to Gitleaks TOML custom rules
+
+Pass `--gitleaks-config` to load a Gitleaks TOML file explicitly. For example:
+
+```toml
+title = "Fixture custom rules"
+
+[[rules]]
+id = "fixture_service_token"
+description = "Fixture Service Token"
+regex = '''fixture_token_[A-Z0-9]{12}'''
+keywords = ["fixture_token_"]
+```
+
+```sh
+gh secure-kit secret-scanning local check --gitleaks-config .gitleaks.toml
+```
+
+The supported subset is limited to the optional top-level `title` and
+`[[rules]]` fields `id`, `description`, `regex`, and `keywords`. `description`
+becomes the displayed name; the rule ID is also used as its token type. Rules
+are merged with built-ins and any YAML rules. If both configs define the same
+ID, Gitleaks TOML wins; the YAML allowlist remains active. If `--config` is
+omitted, the usual YAML auto-discovery still occurs even when TOML is supplied.
+No Gitleaks standard rules are loaded.
+
+All other TOML fields are rejected with a diagnostic naming the unsupported
+item instead of being ignored. In particular, rule/global `allowlist` or
+`allowlists`, `secretGroup`, `entropy`, and `[extend]` (including
+`useDefault`) are not supported. Other unsupported rule options such as
+`path`, `tags`, and `stopwords` are rejected too. Go's RE2 regular-expression
+syntax is used, so patterns relying on syntax or matching behavior unavailable
+in RE2 are not compatible. Detection behavior and results are not guaranteed
+to match Gitleaks exactly. `.gitleaksignore` and Gitleaks baseline files are
+not read.
 
 ## Repository Security Feature Toggles
 

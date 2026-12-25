@@ -18,16 +18,17 @@ import (
 // NewCopilotCmd returns the secret-scanning local copilot command
 func NewCopilotCmd() *cobra.Command {
 	var (
-		sources     []string
-		paths       []string
-		sessions    []string
-		since       string
-		configFile  string
-		showSecret  bool
-		verify      bool
-		verifyHosts []string
-		exclude     []string
-		scanOptions localscan.ScanOptions
+		sources            []string
+		paths              []string
+		sessions           []string
+		since              string
+		configFile         string
+		gitleaksConfigFile string
+		showSecret         bool
+		verify             bool
+		verifyHosts        []string
+		exclude            []string
+		scanOptions        localscan.ScanOptions
 	)
 	var renderOptions render.RendererOptions
 
@@ -65,7 +66,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 				target.Since = t
 			}
 
-			scanner, err := localscan.BuildScanner(".", configFile, showSecret)
+			scanner, err := localscan.BuildScannerWithGitleaks(".", configFile, gitleaksConfigFile, showSecret)
 			if err != nil {
 				return err
 			}
@@ -108,6 +109,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 	f.StringArrayVar(&sessions, "session", nil, "Scan only sessions whose ID starts with this prefix (can be repeated)")
 	f.StringVar(&since, "since", "", `Scan only files modified since this time: an RFC3339 timestamp, a date (2006-01-02), or a period such as "7d", "2w", "24h"`)
 	f.StringVar(&configFile, "config", "", "Path to a local secret scanning config file (default: auto-discover .gh-secure-kit-secret-scanning.yml in the current directory)")
+	f.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	f.BoolVar(&showSecret, "show-secret", false, "Show the full matched secret value instead of a redacted form")
 	f.BoolVar(&verify, "verify", false, "Check the validity of detected values")
 	f.StringArrayVar(&verifyHosts, "verify-host", nil, "GitHub hostname to authenticate against, optionally with a port; repeatable, checks only selected hosts (default: github.com; requires --verify)")

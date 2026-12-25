@@ -24,6 +24,7 @@ func NewVerifyCmd() *cobra.Command {
 		patterns             []string
 		allPatterns          bool
 		configFile           string
+		gitleaksConfigFile   string
 		scanOptions          localscan.ScanOptions
 		checkRepository      bool
 		excludeRepo          string
@@ -86,6 +87,7 @@ selected SHA-256 fingerprints may permit guessing low-entropy values.`,
 				Patterns:             patterns,
 				AllPatterns:          allPatterns,
 				ConfigFile:           configFile,
+				GitleaksConfigFile:   gitleaksConfigFile,
 				ScanOptions:          &scanOptions,
 				CheckRepository:      checkRepository,
 				ExcludeRepoRegex:     excludeRepo,
@@ -119,6 +121,7 @@ selected SHA-256 fingerprints may permit guessing low-entropy values.`,
 	flags.StringArrayVar(&patterns, "pattern", nil, "Built-in or configured pattern ID to scan (repeatable)")
 	flags.BoolVar(&allPatterns, "all-patterns", false, "Scan with all enabled patterns, the default (exclusive with --pattern)")
 	flags.StringVar(&configFile, "config", "", "Path to a secret scanning config file (default: auto-discover in the current directory)")
+	flags.StringVar(&gitleaksConfigFile, "gitleaks-config", "", "Path to a Gitleaks TOML config file containing supported custom rules")
 	flags.BoolVar(&checkRepository, "check-repository", false, "Check repository status once per repository")
 	flags.StringVar(&excludeRepo, "exclude-repo", "", "Do not scan repositories matching this regular expression")
 	flags.StringVar(&statusFilter, "status", "", "Show only results with this verification status")

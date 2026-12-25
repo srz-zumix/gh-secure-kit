@@ -31,6 +31,10 @@ gh auth status
 
 When a request spans multiple goals, read each applicable guide. Command availability and flags may differ by extension version; consult `gh secure-kit <command> --help` when the installed version is authoritative.
 
+For opt-in Gitleaks TOML custom rules, use `--gitleaks-config` with the local
+secret scanning commands and read the Local secret scanning guide for supported
+fields, merge behavior, and compatibility limits.
+
 Use `--format markdown` (alias `md`) for shareable tables or fenced details and
 findings on supported commands. Use JSON for structured processing; `--jq`
 and `--template`, where available, require `--format json`.
