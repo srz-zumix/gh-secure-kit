@@ -482,7 +482,7 @@ func classifyVerificationResponse(ctx context.Context, pattern string, response 
 		}
 		switch result.Error {
 		// invalid_auth is also returned for valid tokens used from a disallowed IP address.
-		case "token_revoked", "account_inactive", "not_authed":
+		case "token_revoked", "account_inactive", "not_authed", "legacy_custom_bots_deprecated":
 			return ValidityInactive
 		default:
 			return ValidityUnknown
