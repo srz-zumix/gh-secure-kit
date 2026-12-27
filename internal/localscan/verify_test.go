@@ -648,6 +648,7 @@ func TestVerificationProviderSpecificErrors(t *testing.T) {
 		{"slack_token", `{"ok":false,"error":"invalid_auth"}`, ValidityUnknown, 200},
 		{"slack_token", `{"ok":false,"error":"token_revoked"}`, ValidityInactive, 200},
 		{"slack_token", `{"ok":false,"error":"account_inactive"}`, ValidityInactive, 200},
+		{"slack_token", `{"ok":false,"error":"legacy_custom_bots_deprecated"}`, ValidityInactive, 200},
 		{"slack_token", `{"ok":false,"error":"not_authed"}`, ValidityInactive, 200},
 		{"slack_token", `{"ok":false,"error":"missing_scope"}`, ValidityUnknown, 200},
 		{"slack_token", `broken`, ValidityUnknown, 200},
