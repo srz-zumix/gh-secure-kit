@@ -3,7 +3,7 @@ module github.com/srz-zumix/gh-secure-kit
 go 1.27.3
 
 require (
-	github.com/cli/cli/v2 v2.106.1
+	github.com/cli/cli/v2 v2.108.0
 	github.com/cli/go-gh/v2 v2.17.1
 	github.com/edsrzf/mmap-go v1.2.0
 	github.com/go-git/go-git/v5 v5.19.3
@@ -101,7 +101,7 @@ require (
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
