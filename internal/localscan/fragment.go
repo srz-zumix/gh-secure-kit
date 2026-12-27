@@ -17,6 +17,9 @@ type Fragment struct {
 	// Line, when positive, is reported as the line of every finding in this
 	// fragment (e.g. the JSONL line a decoded string value came from).
 	Line int
+	// partialSource marks content holding only part of a file (e.g. an added
+	// diff hunk), whose comments cannot be located reliably.
+	partialSource bool
 	// sourceLine is the original source line of a decoded structured value,
 	// so allowlist stopwords (e.g. in a trailing comment) still apply.
 	sourceLine string

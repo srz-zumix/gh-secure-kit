@@ -44,7 +44,11 @@ Commit page URLs (`/commit/<sha>`) are not accepted and are reported as
 Blob refs must resolve uniquely; ambiguous refs, including branch/tag
 conflicts, are rejected. A blob URL line anchor or alert location selects an
 inclusive range; `--context` (default: `0`) adds surrounding lines.
-`--whole-file` (default: `false`) scans the complete file. Alert locations
+`--whole-file` (default: `false`) scans the complete file. `--allow-comments`
+and `--allow-gitleaks-comments` (both default: `false`) ignore findings on lines
+of the fetched file annotated with `secure-kit:allow <pattern-id>` or
+`gitleaks:allow` line comments; see the Local secret scanning guide for the
+supported formats. Alert locations
 without usable commit, path, and line information, and non-commit location
 types, are reported as `not_scanned`. A local match does not confirm the exact
 secret reported by GitHub. Text files up to 8 MiB are supported. Larger files,

@@ -74,6 +74,10 @@ type InstallHookOptions struct {
 	Verify      bool
 	VerifyHosts []string
 	Exclude     []string
+	// AllowComments and AllowGitleaksComments embed --allow-comments and
+	// --allow-gitleaks-comments in the generated check command.
+	AllowComments         bool
+	AllowGitleaksComments bool
 	// LogLevel, when set, is passed as --log-level to the check command the
 	// generated hook runs.
 	LogLevel string
@@ -129,7 +133,7 @@ func HooksDir(repoPath string) (string, error) {
 // place; with opts.Merge an unmanaged sh-compatible hook gets the block
 // inserted after its shebang line.
 func InstallHook(dir, name string, opts InstallHookOptions) (string, error) {
-	flags, err := scanFlags(opts.LogLevel, opts.Verify, opts.Exclude, opts.VerifyHosts...)
+	flags, err := opts.scanFlags()
 	if err != nil {
 		return "", err
 	}
@@ -331,6 +335,21 @@ func hookScript(name, logLevel string, verify bool, excludedStatuses []string, g
 		return "", err
 	}
 	return hookScriptWithFlags(name, flags)
+}
+
+// scanFlags renders every flag the options embed in a hook's check command.
+func (o InstallHookOptions) scanFlags() (string, error) {
+	flags, err := scanFlags(o.LogLevel, o.Verify, o.Exclude, o.VerifyHosts...)
+	if err != nil {
+		return "", err
+	}
+	if o.AllowComments {
+		flags += " --allow-comments"
+	}
+	if o.AllowGitleaksComments {
+		flags += " --allow-gitleaks-comments"
+	}
+	return flags, nil
 }
 
 // scanFlags renders the flags appended to the check command run by a hook.

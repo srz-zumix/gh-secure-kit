@@ -33,7 +33,10 @@ When a request spans multiple goals, read each applicable guide. Command availab
 
 For opt-in Gitleaks TOML custom rules, use `--gitleaks-config` with the local
 secret scanning commands and read the Local secret scanning guide for supported
-fields, merge behavior, and compatibility limits.
+fields, merge behavior, and compatibility limits. To honor
+`secure-kit:allow <pattern-id>` or `gitleaks:allow` line comments, pass the
+opt-in `--allow-comments` or `--allow-gitleaks-comments` flags (hooks:
+`--hook-allow-comments`, `--hook-allow-gitleaks-comments`).
 
 Use `--format markdown` (alias `md`) for shareable tables or fenced details and
 findings on supported commands. Use JSON for structured processing; `--jq`

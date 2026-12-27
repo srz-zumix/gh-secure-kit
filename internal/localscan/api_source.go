@@ -343,6 +343,8 @@ func fragmentsFromPatch(patch, filePath, sha, author string, date time.Time) []F
 			Author:    author,
 			Date:      date,
 			BaseLine:  blockStart,
+			// A hunk lacks surrounding lines even when it starts at line 1.
+			partialSource: true,
 		})
 	}
 

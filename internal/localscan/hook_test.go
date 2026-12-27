@@ -169,6 +169,26 @@ func TestInstallHookVerificationIsOptIn(t *testing.T) {
 	}
 }
 
+func TestInstallHookAllowComments(t *testing.T) {
+	for _, name := range HookNames {
+		path, err := InstallHook(t.TempDir(), name, InstallHookOptions{AllowComments: true, AllowGitleaksComments: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := string(data)
+		checks := strings.Count(script, "gh secure-kit secret-scanning local check")
+		for _, flag := range []string{" --allow-comments", " --allow-gitleaks-comments"} {
+			if got := strings.Count(script, flag); got != checks {
+				t.Fatalf("hook %s: got %d %q flags, want %d", name, got, flag, checks)
+			}
+		}
+	}
+}
+
 func TestInstallHookExclude(t *testing.T) {
 	for _, name := range HookNames {
 		for _, verify := range []bool{false, true} {
