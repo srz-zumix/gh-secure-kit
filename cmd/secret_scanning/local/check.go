@@ -55,6 +55,7 @@ GitHub user tokens authenticate a read-only GET /user request, returning the acc
 GitHub.com is the default GitHub verification host. Use --verify-host HOST with --verify to check only that host; repeat the flag to check multiple hosts. Other providers retain their fixed endpoints.
 Credentials are used in authentication headers (Slack webhook URLs as the request URL), not uploaded as file contents. Detected values remain masked unless --show-secret is set. Use it to triage leaked credentials: it confirms whether a detected credential is still live and, for GitHub tokens, which account owns it, so the credential can be revoked. This is the same kind of check GitHub secret scanning validity checks perform; each credential is sent only to the provider that issued it, using read-only requests.
 Use --exclude with --verify to omit findings with selected statuses from output and the exit-status decision. Accepts active, inactive, unknown, and unsupported; separate multiple values with commas or repeat the flag. By default, no statuses are excluded.
+Use --allow-comments to ignore findings of the pattern named by a "secure-kit:allow <pattern-id>" line comment, and --allow-gitleaks-comments to ignore every finding on a line with a "gitleaks:allow" line comment. Both are disabled by default and apply only to the line holding the comment, in Go, JSONC, YAML, Python, shell and TOML files whose complete content is scanned.
 Exits with status 1 if any non-excluded secret is found.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -179,6 +180,7 @@ Exits with status 1 if any non-excluded secret is found.`,
 
 	f := cmd.Flags()
 	scanOptions.AddFlags(f)
+	scanOptions.AddCommentFlags(f)
 	f.BoolVar(&unpushed, "unpushed", true, "Scan commits reachable from HEAD but not pushed to any remote (default)")
 	f.BoolVar(&staged, "staged", false, "Scan changes currently staged in the index")
 	f.BoolVar(&uncommitted, "uncommitted", false, "Scan modified and untracked files in the worktree")

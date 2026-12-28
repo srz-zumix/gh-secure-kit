@@ -16,6 +16,7 @@ require (
 	github.com/srz-zumix/gh-diet-kit v0.7.0
 	github.com/srz-zumix/go-gh-extension v0.8.4
 	go.yaml.in/yaml/v3 v3.0.6
+	mvdan.cc/sh/v3 v3.15.0
 )
 
 require (

@@ -42,6 +42,9 @@ type Finding struct {
 	urlQueryValue           bool
 	startOffset             int
 	endOffset               int
+	// allowProbe is the first line of the unredacted match, used to confirm
+	// that an allow comment's line physically holds the finding.
+	allowProbe string
 }
 
 type KeyMetadata struct {

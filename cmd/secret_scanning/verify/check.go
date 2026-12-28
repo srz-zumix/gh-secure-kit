@@ -69,7 +69,11 @@ to the provider that issued it, using read-only requests. Verification is disabl
 never included in output. Use --fingerprint hmac-sha256 with a key supplied
 through --fingerprint-key-env or --fingerprint-key-file to prevent offline
 guessing without the key. Fingerprints are omitted by default; explicitly
-selected SHA-256 fingerprints may permit guessing low-entropy values.`,
+selected SHA-256 fingerprints may permit guessing low-entropy values.
+Use --allow-comments or --allow-gitleaks-comments to ignore local findings on
+lines annotated with "secure-kit:allow <pattern-id>" or "gitleaks:allow" line
+comments in the fetched file. Both are disabled by default and do not change
+alert metadata reported by GitHub.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				cmd.SilenceUsage = true
@@ -111,6 +115,7 @@ selected SHA-256 fingerprints may permit guessing low-entropy values.`,
 
 	flags := cmd.Flags()
 	scanOptions.AddFlags(flags)
+	scanOptions.AddCommentFlags(flags)
 	flags.StringArrayVar(&urls, "url", nil, "GitHub blob or Secret Scanning alert URL to scan (repeatable)")
 	flags.StringVar(&inputFile, "input", "", "Input file in JSON array or JSONL format")
 	flags.StringVar(&urlColumn, "url-column", "url", "JSON field containing the URL (default: url)")
