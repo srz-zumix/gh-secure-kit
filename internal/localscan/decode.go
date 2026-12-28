@@ -96,6 +96,9 @@ func (s *Scanner) ScanContentWithDetail(frag Fragment, lines []LineRange) ([]Fin
 	// Filter before any deduplication so an annotated occurrence never hides
 	// an unannotated occurrence of the same value.
 	scan.results = s.filterAllowComments(frag, scan.results)
+	for i := range scan.results {
+		scan.results[i].allowProbe = ""
+	}
 	type accountPosition struct {
 		hash         [32]byte
 		line, column int

@@ -18,7 +18,9 @@ func newAllowCommentScanner(t *testing.T, native, gitleaks bool) *Scanner {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scanner.Configure(ScanOptions{AllowComments: native, AllowGitleaksComments: gitleaks})
+	if err := scanner.Configure(ScanOptions{AllowComments: native, AllowGitleaksComments: gitleaks}); err != nil {
+		t.Fatal(err)
+	}
 	return scanner
 }
 
@@ -142,4 +144,21 @@ func countPattern(findings []Finding, pattern string) int {
 		}
 	}
 	return n
+}
+
+func TestCommentDirectiveReviewCases(t *testing.T) {
+	if _, ok := commentDirectives("a.go", "package a\n// gitleaks:allow\nfunc broken(", false, true); ok {
+		t.Error("incomplete Go file must not be trusted")
+	}
+	d, ok := commentDirectives("a.py", "x = f\"{15:=#10x} T\" # gitleaks:allow\n", false, true)
+	if !ok || !d[1].gitleaks {
+		t.Errorf("format spec starting with '=': %v %v", d, ok)
+	}
+	d, ok = commentDirectives("a.py", "x = \"a\\\r\nb\"\r\ny = 1 # gitleaks:allow\r\n", false, true)
+	if !ok || !d[3].gitleaks {
+		t.Errorf("CRLF continuation: %v %v", d, ok)
+	}
+	if d, _ := parseAllowDirective(" secure-kit:allow company/token", true, false); d.rule != "company/token" {
+		t.Errorf("custom rule id: %q", d.rule)
+	}
 }

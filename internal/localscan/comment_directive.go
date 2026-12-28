@@ -1,6 +1,7 @@
 package localscan
 
 import (
+	goparser "go/parser"
 	"go/scanner"
 	"go/token"
 	"path/filepath"
@@ -118,18 +119,10 @@ func parseAllowDirective(body string, native, gitleaks bool) (lineDirective, boo
 
 func isDirectiveSpace(c byte) bool { return c == ' ' || c == '\t' }
 
-// validDirectiveRule accepts pattern IDs made of ASCII letters, digits, '_', '-' and '.'.
+// validDirectiveRule accepts any non-empty pattern ID; custom pattern IDs are
+// unrestricted, so the exact PatternID comparison decides whether it applies.
 func validDirectiveRule(rule string) bool {
-	if rule == "" {
-		return false
-	}
-	for i := 0; i < len(rule); i++ {
-		c := rule[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
-			return false
-		}
-	}
-	return true
+	return rule != ""
 }
 
 // commentDirectives extracts the allow directives of every physical line of a
@@ -172,6 +165,9 @@ func commentDirectives(path, content string, native, gitleaks bool) (map[int]lin
 // goLineComments reports the // comments of Go source with their physical
 // lines, ignoring //line directives.
 func goLineComments(content string, add func(int, string)) bool {
+	if _, err := goparser.ParseFile(token.NewFileSet(), "", content, goparser.SkipObjectResolution); err != nil {
+		return false
+	}
 	fset := token.NewFileSet()
 	file := fset.AddFile("", fset.Base(), len(content))
 	var s scanner.Scanner
@@ -393,8 +389,9 @@ func (p *pythonLexer) code(depth int, field bool) bool {
 			}
 			depth--
 			p.i++
-		case field && depth == 0 && (c == ':' || c == '!') && !strings.HasPrefix(p.content[p.i:], "!=") && !strings.HasPrefix(p.content[p.i:], ":="):
-			// A conversion or format spec ends the expression; the spec is
+		case field && depth == 0 && (c == ':' || c == '!') && !strings.HasPrefix(p.content[p.i:], "!="):
+			// A conversion or format spec ends the expression (a walrus at
+			// depth zero must be parenthesized, so ":=" starts a spec); the spec is
 			// literal text with optional nested replacement fields.
 			for p.i++; p.i < len(p.content); p.i++ {
 				switch p.content[p.i] {
@@ -442,6 +439,11 @@ func (p *pythonLexer) str(prefix string) bool {
 				return false
 			}
 		case c == '\\':
+			if strings.HasPrefix(p.content[p.i+1:], "\r\n") {
+				p.line++
+				p.i += 3
+				continue
+			}
 			if p.i+1 < len(p.content) && p.content[p.i+1] == '\n' {
 				p.line++
 			}
@@ -477,6 +479,15 @@ func isPythonStringPrefix(ident string) bool {
 	return false
 }
 
+// allowProbe returns a detached copy of the first line of match when allow
+// comments are enabled, so findings never pin the scanned source buffer.
+func (s *Scanner) allowProbe(match string) string {
+	if !s.options.AllowComments && !s.options.AllowGitleaksComments {
+		return ""
+	}
+	return strings.Clone(firstLine(match))
+}
+
 // firstLine returns s up to its first line break, without a trailing '\r'.
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
@@ -490,7 +501,7 @@ func (s *Scanner) filterAllowComments(frag Fragment, findings []Finding) []Findi
 	if !native && !gitleaks || len(findings) == 0 || frag.partialSource || frag.BaseLine != 0 || frag.Line != 0 {
 		return findings
 	}
-	if !(native && strings.Contains(frag.Content, nativeAllowMarker) || gitleaks && strings.Contains(frag.Content, gitleaksAllowMarker)) {
+	if (!native || !strings.Contains(frag.Content, nativeAllowMarker)) && (!gitleaks || !strings.Contains(frag.Content, gitleaksAllowMarker)) {
 		return findings
 	}
 	directives, ok := commentDirectives(frag.FilePath, frag.Content, native, gitleaks)

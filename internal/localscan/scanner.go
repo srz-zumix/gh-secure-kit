@@ -354,7 +354,7 @@ func (s *Scanner) scanFragmentContent(frag Fragment, stringContent string, byteC
 				DecodePath:  frag.DecodePath,
 				startOffset: loc[0],
 				endOffset:   loc[1],
-				allowProbe:  firstLine(matched),
+				allowProbe:  s.allowProbe(matched),
 			}
 			if frag.Line > 0 {
 				f.StartLine = frag.Line
@@ -518,7 +518,7 @@ func (s *Scanner) makeFinding(p Pattern, frag Fragment, value, lineText string, 
 		Commit: frag.CommitSHA, Author: frag.Author, Date: frag.Date, File: frag.FilePath,
 		StartLine: line, StartColumn: fragmentColumn(frag, column), Match: value, Secret: value, Source: frag.Source,
 		SessionID: frag.SessionID, SessionName: s.redactMetadata(frag.SessionName), Workspace: s.redactMetadata(frag.Workspace),
-		DecodePath: frag.DecodePath, allowProbe: firstLine(value),
+		DecodePath: frag.DecodePath, allowProbe: s.allowProbe(value),
 	}
 	if s.Allowlist.Allowed(f, value, lineText, column) {
 		return Finding{}, false
